@@ -29,7 +29,11 @@ SCRIPTS = PLUGIN / "scripts"
 LAUNCHER = SCRIPTS / "mth"
 ENTRY = SCRIPTS / "mth.py"
 CANDIDATES = ("python3.14", "python3.13", "python3.12", "python3.11", "python3")
-GUARD_EVENT = json.dumps({"tool_name": "Bash", "tool_input": {"command": "ls"}})
+def guard_event(command: str) -> str:
+    return json.dumps({"tool_name": "Bash", "tool_input": {"command": command}})
+
+
+GUARD_EVENT = guard_event("ls")
 COMMIT_MESSAGE = "chore(bench): measure start-up\n\nA message that passes the commit-msg check.\n\nRefs: n/a\n"
 TOKEN_CHARS = 4
 RSS_RUNS = 3  # memory is read in separate runs under /usr/bin/time, so that the latency runs are not wrapped
@@ -85,6 +89,8 @@ def cases(repo: Path, bare: Path, message: Path) -> list[Case]:
         Case("commit-msg-py", (*direct, "check-msg", str(message)), repo),
         Case("guard-sh", (*sh, "guard"), repo, stdin=GUARD_EVENT, control=True),
         Case("guard-py", (*direct, "guard"), repo, stdin=GUARD_EVENT, control=True),
+        Case("guard-git-read-sh", (*sh, "guard"), repo, stdin=guard_event("git status"), control=True),
+        Case("guard-git-write-sh", (*sh, "guard"), repo, stdin=guard_event("git push origin feat/x"), control=True),
         Case("plan-list-sh", (*sh, "plan", "list"), repo),
         Case("agents-list-sh", (*sh, "agents", "list"), repo),
         Case("models-sh", (*sh, "models"), repo),
