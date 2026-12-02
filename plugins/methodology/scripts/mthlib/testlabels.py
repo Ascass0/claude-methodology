@@ -18,6 +18,9 @@ NAME_GLOBS = ("**/test_*", "**/*_test.*", "**/*.test.*", "**/*.spec.*")
 DATA_EXTENSIONS = (".md", ".json", ".toml", ".yaml", ".yml", ".txt", ".csv", ".snap")
 
 
+_FORM = " — añade en su comentario `verifies: SPEC-NNNN/AC-NN`, `regression: <ref>` o `unit: <símbolo>`"
+
+
 @dataclass(frozen=True)
 class Problem:
     line: int
@@ -63,7 +66,7 @@ def file_problems(text: str, opening: str | None, spec_pattern: str) -> list[Pro
         if ok:
             return []
         detail = f" (etiqueta mal formada: «{bad}»)" if bad else ""
-        return [Problem(1, f"fichero de tests sin ninguna etiqueta verifies:, regression: o unit:{detail}")]
+        return [Problem(1, f"fichero de tests sin ninguna etiqueta verifies:, regression: o unit:{detail}{_FORM}")]
     opens = re.compile(opening)
     starts = [i for i, line in enumerate(lines) if opens.match(line)]
     begins = []
@@ -78,5 +81,5 @@ def file_problems(text: str, opening: str | None, spec_pattern: str) -> list[Pro
         if not ok:
             title = lines[start].strip()[:60]
             detail = f"etiqueta mal formada «{bad}»" if bad else "sin etiqueta (verifies:, regression: o unit:)"
-            out.append(Problem(start + 1, f"test {detail}: {title}"))
+            out.append(Problem(start + 1, f"test {detail}: {title}{_FORM}"))
     return out

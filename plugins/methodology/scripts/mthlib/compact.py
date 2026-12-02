@@ -83,7 +83,7 @@ def failure_modes(text: str, vocab: Vocabulary) -> tuple[list[tuple[str, int]], 
         elif set(first) <= set("-: "):
             continue  # separator
         elif not FM_ID.fullmatch(first):
-            problems.append(Problem(n, f"fila de modos de fallo sin ID FM-NN: «{first or '(vacío)'}»"))
+            problems.append(Problem(n, f"fila de modos de fallo sin ID FM-NN: «{first or '(vacío)'}» (pon el ID FM-NN en la primera columna)"))
     return defs, problems
 
 

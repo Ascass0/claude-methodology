@@ -73,7 +73,7 @@ def parse(name: str, cfg: Config) -> BranchInfo | None:
     m = re.match(rf"^(?P<kind>{kinds})/(?P<slug>{SLUG})(?P<children>(?:--(?:{'|'.join(CHILD_KINDS)})-{SLUG})*)$", name)
     if not m:
         raise MthError(f"La rama '{name}' no sigue el modelo de ramas.",
-                       hint=f"Top: <{'|'.join(known)}>/<slug>; hija: <rama>--<{'|'.join(CHILD_KINDS)}>-<slug>.")
+                       hint=f"Top: <{'|'.join(known)}>/<slug>; hija: <rama>--<{'|'.join(CHILD_KINDS)}>-<slug>. Crea la rama con `mth branch`.")
     parent = name.rsplit("--", 1)[0] if m.group("children") else None
     return BranchInfo(name=name, kind=m.group("kind"), slug=m.group("slug"),
                       flow=known[m.group("kind")], parent=parent)

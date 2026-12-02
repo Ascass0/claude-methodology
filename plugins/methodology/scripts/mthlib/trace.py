@@ -249,14 +249,14 @@ class Tracer:
         if rel:
             resolved = os.path.normpath(os.path.join(os.path.dirname(source), rel))
             if resolved == ".." or resolved.startswith("../") or os.path.isabs(rel):
-                return f"enlace fuera del repositorio: {target}"
+                return f"enlace fuera del repositorio: {target} (los enlaces internos apuntan dentro del repo; lo de otro repo, con URL absoluta)"
             if not (self.root / resolved).exists():
-                return f"enlace roto: {target}"
+                return f"enlace roto: {target} (corrige la ruta relativa)"
         else:
             resolved = source
         if anchor and resolved.endswith(".md") and (self.root / resolved).is_file():
             if unquote(anchor).lower() not in self._anchors_of(resolved):
-                return f"ancla inexistente: {target}"
+                return f"ancla inexistente: {target} (corrige el título al que apunta)"
         return None
 
     def _anchors_of(self, rel: str) -> set[str]:
