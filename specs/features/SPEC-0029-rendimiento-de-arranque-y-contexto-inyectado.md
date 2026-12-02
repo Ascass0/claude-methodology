@@ -1,7 +1,7 @@
 # SPEC-0029 · Rendimiento de arranque y contexto inyectado
 
 - Estado: aprobada
-- Fecha: 2026-11-29
+- Fecha: 2026-12-02
 - Formato: compacto
 - ADRs: [ADR-0027](../adr/process/ADR-0027-python-como-unico-lenguaje-y-lanzador-sin-interprete-extra.md), [ADR-0028](../adr/process/ADR-0028-cache-del-interprete-del-lanzador.md), [ADR-0029](../adr/process/ADR-0029-entrega-del-contexto-por-fase.md)
 - Sustituye a: —
@@ -94,16 +94,17 @@
 - **AC-16**: `mth` DEBE conservar cada regla del inventario, cargada por la fase que el inventario indica: las palabras normativas de cada sección de `PRINCIPLES.md`, las reglas y paradas de `core.md`, los puntos del bloque de `CLAUDE.md` y el disparador de cada skill y agente.
 - **AC-17**: CUANDO se ejecuta `mth agents list`, `mth` DEBE mostrar los datos de cada agente salvo su descripción y NO DEBE imprimir ninguna descripción.
 - **AC-18**: SI una sección de `PRINCIPLES.md` no declara al menos una fase o declara una desconocida, ENTONCES `mth principles` DEBE rechazar el documento con un error que nombra la sección.
-- **AC-19**: `core.md` NO DEBE ordenar leer `PRINCIPLES.md` completo ni repetir reglas de las fases distintas de `nucleo`; DEBE remitir a `mth principles`.
+- **AC-19**: `core.md` NO DEBE ordenar leer `PRINCIPLES.md` completo ni repetir reglas de las fases distintas de `nucleo`, salvo las convenciones transversales (idioma, directorio de trabajo); DEBE remitir a `mth principles`.
 - **AC-20**: CADA skill `mth-*` que dependa de reglas de criterio DEBE declarar las fases que carga con una línea `Principios: mth principles <fase>`, y esas fases DEBEN existir.
 - **AC-21**: `mth` NO DEBE hacer crecer lo siempre cargado por encima de su tamaño al cerrar esta feature.
 
 ## Notas
 
 - AC-08 sustituyó a «`check-msg` no importa `inspect`»: `inspect` llega vía `dataclasses` en 8 módulos que `config.load` necesita para validar; evitarlo exigía reescribir 11 dataclasses por ~5 ms y cambiar contratos compartidos.
+- `PRINCIPLES.md` cambia en dos cosas que esta spec dejó fuera de alcance: las fases por sección (necesarias para `mth principles`) y la marca `[criterio]` añadida a tres reglas que también dependen del juicio (§1 spec aprobada, §9 protección de `main` y `development`, §11 confirmación no sorteada), para que su fase las cargue aunque un script también las imponga.
 - Los tokens son una estimación comparable antes y después, no una cifra del tokenizador real.
 - AC-21 es un trinquete contra la regresión, no el objetivo: el objetivo es el diseño por fases. Su valor es el tamaño medido al cerrar T-16 del plan.
-- `core.md` ya no repite las reglas de `PRINCIPLES.md` (SOLID, excepciones, idioma del código, revisión con contexto limpio): viven en su fase. Las que impone una herramienta (integrar con `mth`, plan antes de la rama, spec antes de la feature, un test por criterio, formato compacto) se aprenden en su rechazo, y AC-16 comprueba que ese rechazo existe. Por eso SPEC-0018 AC-09 deja de exigir la lista de reglas de `core.md` y conserva la de paradas.
+- `core.md` ya no repite las reglas de `PRINCIPLES.md` (SOLID, excepciones, revisión con contexto limpio): viven en su fase. El idioma y el directorio de trabajo no son de una fase y se quedan en `core.md` como convenciones transversales. Las que impone una herramienta (integrar con `mth`, plan antes de la rama, spec antes de la feature, un test por criterio, formato compacto) se aprenden en su rechazo, y AC-16 comprueba que ese rechazo existe. Por eso SPEC-0018 AC-09 deja de exigir la lista de reglas de `core.md` y conserva la de paradas.
 - La medición cuenta solo los agentes instalados en un repo; el catálogo completo sobrestima lo que carga uno real.
 - Los subagentes no ejecutan `mth` (su guard solo les deja leer git): siguen leyendo `PRINCIPLES.md` por apartados, como nombra cada agente.
 - Parte del ahorro del lanzador depende del `PATH` de WSL2 (23 de 50 entradas en `/mnt/c`): en Linux nativo sería de ~15 ms, dato simulado.

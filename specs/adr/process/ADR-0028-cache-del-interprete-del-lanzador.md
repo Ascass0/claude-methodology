@@ -1,7 +1,7 @@
 # ADR-0028 · Caché del intérprete del lanzador
 
 - Estado: aceptado
-- Fecha: 2026-11-29
+- Fecha: 2026-12-02
 - Categoría: process
 - Formato: compacto
 
@@ -37,6 +37,7 @@
 - **+** El guard baja de ~97 a ~30 ms y cada comando a +2 ms de Python directo.
 - **−** Con caché válida la preferencia por el Python más reciente deja de aplicarse hasta borrar el fichero.
 - **riesgo** Una caché alterada podría apuntar a otro ejecutable → quien puede escribir en la caché del usuario ya puede escribir en su `PATH` y su shell, así que no se amplían privilegios; el contenido se valida (única línea, ruta absoluta, ejecutable) y los permisos son 0700 y 0600.
+- **riesgo** El lanzador recuerda el intérprete que resuelve el `PATH` de la llamada: si la persona activa un entorno de un repo hostil (venv, `.envrc`), esa ruta pasa a la caché de todos los repos → el nombre `python*` y la ruta absoluta no lo impiden; es el mismo privilegio que ya tiene quien controla el `PATH`, y borrar el fichero de la caché lo deshace.
 - **riesgo** Un intérprete reemplazado por uno anterior → `mth.py` lo detecta, borra la caché y recalcula sin fallar (decisión 6).
 
 ## Impone

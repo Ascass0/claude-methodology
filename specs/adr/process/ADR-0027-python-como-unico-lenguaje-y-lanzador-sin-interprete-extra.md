@@ -2,7 +2,7 @@
 
 - Estado: aceptado
 - Enmendado por: [ADR-0033](ADR-0033-el-guard-de-bash-decide-sin-configuracion-los-comandos-de-solo-lectura.md) (decisión 4: el atajo de solo lectura)
-- Fecha: 2026-11-29
+- Fecha: 2026-12-02
 - Categoría: process
 - Formato: compacto
 

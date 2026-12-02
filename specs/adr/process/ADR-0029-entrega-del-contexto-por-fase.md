@@ -1,7 +1,7 @@
 # ADR-0029 · Entrega del contexto por fase
 
 - Estado: aceptado
-- Fecha: 2026-11-29
+- Fecha: 2026-12-02
 - Categoría: process
 - Formato: compacto
 
@@ -20,7 +20,7 @@
 2. Las fases DEBEN ser: `nucleo` (§0, §11), `planificar` (§1, §12), `implementar` (§2, §3, §4, §5, §8), `testear` (§6), `documentar` (§7), `git` (§9), `revisar` (§10) y `cerrar` (§13). `nucleo` es lo que `core.md` resume y aplica en toda fase. [script: `mthlib/principles.py`]
 3. `mth principles <fase>` DEBE imprimir el encabezado de cada sección de la fase y todo lo que no sea una regla únicamente mecánica: las reglas con `[criterio]` y lo que no lleva marca (precedencia, tablas, lista de hecho). NO DEBE imprimir las reglas cuya única imposición sea `[script]`, `[hook]` o `[GitHub]`. Una fase desconocida se rechaza listando las válidas. `mth principles --list` muestra las fases y sus secciones. [script]
 4. Las reglas mecánicas NO DEBEN estar en lo siempre cargado: cada rechazo de un script o hook DEBE decir qué falló y cómo arreglarlo (PRINCIPLES §3). Una regla mecánica sin mensaje accionable se arregla, no se vuelve a cargar. [script, criterio: `revisor-fallos`]
-5. `context/core.md` DEBE contener solo lo que aplica en toda fase: autonomía, precedencia, ciclo, las paradas y el remite a `mth principles`. NO DEBE repetir reglas de una fase ni ordenar leer `PRINCIPLES.md` entero. [criterio: `revisor-adr`; test de inventario]
+5. `context/core.md` DEBE contener solo lo que aplica en toda fase: autonomía, precedencia, ciclo, las paradas, las convenciones transversales (idioma del código y de la documentación, directorio de trabajo `.work/`) y el remite a `mth principles`. NO DEBE repetir reglas de una fase ni ordenar leer `PRINCIPLES.md` entero. [criterio: `revisor-adr`; test de inventario]
 6. Cada skill `mth-*` que dependa de reglas de criterio DEBE declarar las fases que carga con una línea `Principios: mth principles <fase>` y la fase DEBE existir. [script: test sobre las skills]
 7. `PRINCIPLES.md` NO cambia de forma: sigue siendo el documento completo para personas, revisores y auditoría. Los subagentes siguen leyéndolo por apartados, según lo que nombre su agente. [criterio]
 8. La medición de contexto DEBE contar lo que carga un repo real: los agentes instalados, no todo el catálogo. [script: `bench/mth_bench.py`]
