@@ -6,6 +6,8 @@ import sys
 import unittest
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parent.parent
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "plugins" / "methodology" / "scripts"))
@@ -24,7 +26,7 @@ class ModelConfigTests(unittest.TestCase):
         # verifies: SPEC-0002/AC-01
         models = parse(Path("."), BASE_CONFIG)["models"]
         self.assertEqual(models, {"ladder": ["haiku", "sonnet", "opus"], "task": "sonnet",
-                                  "review": "sonnet", "documenter": "sonnet"})
+                                  "review": "sonnet", "documenter": "sonnet", "reviewers": {}})
 
     def test_invalid_models_fail_fast(self):
         # verifies: SPEC-0002/AC-02
@@ -48,7 +50,7 @@ class ModelConfigTests(unittest.TestCase):
         body = '[models]\nladder = ["fable", "opus"]\ntask = "opus"\nreview = "fable"\ndocumenter = "opus"\n'
         models = parse(Path("."), BASE_CONFIG + body)["models"]
         self.assertEqual(models, {"ladder": ["fable", "opus"], "task": "opus", "review": "fable",
-                                  "documenter": "opus"})
+                                  "documenter": "opus", "reviewers": {}})
 
 
 class PlanModelColumnTests(unittest.TestCase):
@@ -125,6 +127,53 @@ class ModelCommandTests(ModelRepoTestCase):
         self.assertIn("T-09 no es una tarea del plan", out)
         for alias in ("haiku\n", "sonnet\n", "opus\n"):
             self.assertNotIn(alias, out)
+
+
+class ReviewerModelTests(ModelRepoTestCase):
+    reviewers = '[review]\nagents = ["verificador", "revisor-seguridad"]\n[models.reviewers]\nrevisor-seguridad = "opus"\n'
+
+    def use(self, extra: str) -> None:
+        base = self.config.replace('[review]\nagents = ["verificador"]\n', "")
+        self.write(".claude/methodology.toml", base + extra)
+
+    def test_a_reviewer_with_its_own_model_is_listed_and_the_others_keep_the_default(self):
+        # verifies: SPEC-0032/AC-01
+        self.use(self.reviewers)
+        out = self.mth("models")
+        self.assertIn("Revisores: sonnet", out)
+        self.assertIn("  revisor-seguridad: opus", out)
+        self.assertNotIn("verificador:", out)
+
+    def test_without_reviewers_the_output_is_the_one_from_before(self):
+        # verifies: SPEC-0032/AC-03
+        out = self.mth("models")
+        self.assertIn("Revisores: sonnet\nDocumentador: sonnet", out)
+
+    def test_an_invalid_reviewers_table_is_rejected_naming_the_key(self):
+        # verifies: SPEC-0032/AC-02
+        # verifies: SPEC-0032/FM-01
+        # verifies: SPEC-0032/FM-02
+        # verifies: SPEC-0032/FM-03
+        cases = {
+            '[review]\nagents = ["verificador"]\n[models.reviewers]\nrevisor-seguridad = "opus"\n':
+                "models.reviewers.revisor-seguridad",
+            '[review]\nagents = ["verificador"]\n[models.reviewers]\nverificador = "fable"\n':
+                "models.reviewers.verificador",
+            '[review]\nagents = ["verificador"]\n[models.reviewers]\nverificador = 3\n':
+                "models.reviewers.verificador",
+            '[review]\nagents = ["verificador"]\n[models]\nreviewers = "opus"\n': "models.reviewers",
+        }
+        for toml, key in cases.items():
+            with self.subTest(key=key, toml=toml):
+                self.use(toml)
+                self.assertIn(key, self.mth("models", ok=False))
+
+
+class SkillTests(unittest.TestCase):
+    def test_review_skill_launches_each_reviewer_with_the_model_models_shows_for_it(self):
+        # verifies: SPEC-0032/AC-04
+        text = (ROOT / "plugins/methodology/skills/mth-review/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("el modelo que `mth models` muestra para él", text)
 
 
 class ModelFailureModeTests(ModelRepoTestCase):
