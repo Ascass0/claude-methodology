@@ -3,7 +3,7 @@
 - Estado: aprobada
 - Fecha: 2026-12-02
 - Formato: compacto
-- ADRs: —
+- ADRs: [ADR-0034](../adr/process/ADR-0034-models-reviewers-fija-el-modelo-de-cada-revisor.md)
 - Sustituye a: —
 - Seguridad: ninguna
 
