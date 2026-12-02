@@ -80,8 +80,9 @@ Obligatorio en todos los agentes. Admite `extends = "_shared/<guard>.toml"`; lo 
 | `allow` / `deny` | Prefijos de comando |
 | `allow_exact` | Comandos admitidos solo tal cual, sin más argumentos (`git branch -r`: con `-d` borraría) |
 | `filters` | Programas admitidos tras un `\|` en `allowlist` (`grep`, `head`, `wc`…). También se les aplica `deny_flags`; `sort` no admite `-o`, `--output`, `--compress-program` ni `-T` (ni sus abreviaturas), `uniq` no admite ficheros y `jq` no lee el entorno ni módulos (`env`, `$ENV`, `input_filename`, `import`, `include`, `-f`, `--rawfile`, `--slurpfile`). Un filtro puede recibir un fichero posicional: es un riesgo aceptado, porque el agente ya tiene `Read` |
-| `deny_operators` | Subcadenas prohibidas en cualquier parte del comando, comillas incluidas (`>`, `$(`, `` ` ``, `<(`) |
+| `deny_operators` | Operadores prohibidos donde el shell los interpreta (`>`, `$(`, `` ` ``, `<(`): sin comillas, y `$(` y `` ` `` también entre comillas dobles; no entre comillas simples ni escapados, así que `git grep ">"` pasa. Con comillas sin cerrar se busca la subcadena en todo el texto ([ADR-0030](../specs/adr/process/ADR-0030-el-guard-por-agente-interpreta-las-comillas-y-fija-las-opciones-prohibidas-por-programa.md)) |
 | `deny_flags` | Opciones prohibidas en los segmentos de `allow` y en los filtros (`--output`, `--ext-diff`, `-F`…), incluidas las abreviaturas de las largas (git acepta prefijos únicos: `--open=sh` es `--open-files-in-pager`) y las cortas agrupadas (`-nOsh`, `-iXPOST`): si el grupo contiene la letra de una opción prohibida se deniega, aunque a veces sea un falso positivo |
+| `deny_flags_for` | Tabla `"<prefijo>" = ["<opción>", …]` con opciones que se suman a `deny_flags` solo en los segmentos que empiezan por el prefijo (`gh = ["-X", "-F"]` no afecta a `git grep -F`), con las mismas reglas de abreviaturas y grupos |
 
 Siempre se rechazan, además: asignaciones de entorno delante del programa (`GIT_EXTERNAL_DIFF=…`), `git -c`, `--config-env`, `--exec-path` y un `&` suelto.
 
