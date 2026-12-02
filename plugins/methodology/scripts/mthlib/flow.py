@@ -222,7 +222,7 @@ def _gate_tests(ctx: Ctx) -> str:
         return "sin tests configurados"
     say(f"· Tests: {command}")
     if run_shell(command, ctx.root) != 0:
-        raise MthError("Los tests fallan.", hint="Corrige antes de integrar.")
+        raise MthError("Los tests fallan.", hint=f"Revisa la salida de `{command}` (arriba), corrígelos y repite antes de integrar.")
     say("· Tests en verde")
     return f"`{command}` en verde"
 
@@ -254,7 +254,7 @@ def _fragment(ctx: Ctx, info: branches.BranchInfo) -> changelog.Fragment | None:
     errors += changelog.bump_errors(frag, ctx.git.latest_version(ctx.cfg.tag_prefix), ctx.cfg.vocab)  # SPEC-0017
     spec_kind = ctx.cfg["trace"]["spec_kind"]
     if info.kind == "feat" and not any(registry.kind_of(r) == spec_kind for r in frag.refs):
-        errors.append(f"{frag.path.name}: una feature debe referenciar su spec ({spec_kind}) en refs")
+        errors.append(f"{frag.path.name}: una feature debe referenciar su spec ({spec_kind}) en refs (añade su ID a `refs:` del fragmento)")
     if errors:
         raise MthError("Fragmento de changelog inválido:\n" + "\n".join(f"  - {e}" for e in errors))
     return frag
@@ -336,7 +336,8 @@ def start(ctx: Ctx, kind: str, slug: str, child: bool, spec: str | None, plan: s
     g.fetch()
     if child:
         if kind not in branches.CHILD_KINDS:
-            raise MthError(f"Tipo de rama hija inválido: {kind} ({', '.join(branches.CHILD_KINDS)}).")
+            raise MthError(f"Tipo de rama hija inválido: {kind} ({', '.join(branches.CHILD_KINDS)}).",
+                           hint="Crea la rama con `mth branch <tipo> <slug> --child`.")
         parent = g.current_branch()
         if branches.parse(parent, cfg) is None:
             raise MthError(f"No se crean ramas hijas de '{parent}'.", hint="Las hijas cuelgan de una rama de trabajo.")
@@ -350,7 +351,8 @@ def start(ctx: Ctx, kind: str, slug: str, child: bool, spec: str | None, plan: s
 
     flows = branches.flows(cfg)
     if kind not in flows:
-        raise MthError(f"Tipo de rama inválido: {kind} ({', '.join(flows)}).")
+        raise MthError(f"Tipo de rama inválido: {kind} ({', '.join(flows)}).",
+                       hint="Crea la rama con `mth branch <tipo> <slug>`.")
     name = f"{kind}/{slug}"
     info = branches.parse(name, cfg)
     base = branches.base_of(info.flow, cfg)
@@ -696,7 +698,8 @@ def release(ctx: Ctx, allow_major: bool = False) -> None:
     g.fetch()
     pending = [b for b in g.remote_branches() if branches.is_release(b)]
     if len(pending) > 1:
-        raise MthError(f"Hay varias ramas de release abiertas: {', '.join(pending)}.")
+        raise MthError(f"Hay varias ramas de release abiertas: {', '.join(pending)}.",
+                       hint="Deja una sola: una persona cierra las sobrantes y se repite `mth release`.")
     if not pending and cfg.forge != forge.GITHUB and (unfinished := _unfinished_manual_release(ctx)):
         say(f"· Reanudando la publicación manual de v{unfinished} (la rama de release ya no existe)")
         _release_manual(ctx, f"release/v{unfinished}", unfinished)
@@ -710,7 +713,8 @@ def release(ctx: Ctx, allow_major: bool = False) -> None:
         g.checkout_synced(cfg.development)
         plan = _decide_release(ctx, allow_major)
         if plan.decision == releaseplan.SKIP:
-            raise MthError("No hay fragmentos en changes/: nada que publicar.")
+            raise MthError("No hay fragmentos en changes/: nada que publicar.",
+                           hint="Integra antes alguna rama con su fragmento (`mth integrate`) y repite `mth release`.")
         if plan.decision == releaseplan.BLOCKED:
             raise MthError("Publicación bloqueada:\n" + "\n".join(f"  - {r}" for r in plan.reasons))
         fragments = changelog.load_all(ctx.path("changes"))

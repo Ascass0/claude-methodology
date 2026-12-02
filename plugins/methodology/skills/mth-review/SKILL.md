@@ -7,6 +7,8 @@ description: Ejecuta la revisión de la rama con los agentes revisores del repo 
 
 `mth` es el comando del contexto de sesión (`$MTH`). Los revisores son `review.agents` en `.claude/methodology.toml`, en orden de precedencia. Algunos solo aplican si el diff toca sus rutas (`review.paths`): **`mth review status` dice cuáles son obligatorios para esta rama**. Lanza esos y ninguno más.
 
+Principios: `mth principles revisar` antes de empezar.
+
 `verificador` (compartido, incluido en el plugin) comprueba que la rama cumple su spec y ejecuta los tests. Si está en la lista, va primero: no tiene sentido revisar estilo o parsimonia de algo que no cumple la spec.
 
 Los revisores del catálogo (`revisor-seguridad`, `revisor-fallos`, `revisor-adr`, `revisor-diseno`, `revisor-parsimonia`) se instalan en `.claude/agents/` con `mth agents add`, que los coloca en `review.agents` según la precedencia de PRINCIPLES §0. Su guard solo les deja leer git: no les pidas otra cosa.

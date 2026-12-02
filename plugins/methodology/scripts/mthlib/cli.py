@@ -593,6 +593,9 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--title", help="plan new: título del plan (por defecto, el slug)")
     s.add_argument("--abandon", action="store_true", help="plan done: marca el plan como abandonado")
     sub.add_parser("models", help="escalera de modelos y nivel de cada rol")
+    s = sub.add_parser("principles", help="las reglas de criterio de una fase del trabajo (--list: las fases)")
+    s.add_argument("phases", nargs="*", help="fases: nucleo, planificar, implementar, testear, documentar, git, revisar o cerrar")
+    s.add_argument("--list", action="store_true", dest="list_phases", help="muestra las fases con sus secciones")
 
     sub.add_parser("sync", help="integra la rama destino en la actual (merge)")
     s = sub.add_parser("integrate", help="integra la rama actual en su destino por PR")
@@ -685,6 +688,9 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_review(args)
     if c == "plan":
         return _cmd_plan(args)
+    if c == "principles":
+        from . import principles
+        return principles.main(args.phases, args.list_phases)
     if c == "models":
         return _cmd_models(args)
     if c == "status":

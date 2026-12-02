@@ -4,8 +4,16 @@ import os
 import sys
 
 if sys.version_info < (3, 11):  # tomllib is required (fail-fast).
+    if os.environ.get("MTH_CACHED_INTERPRETER"):  # ADR-0028: the launcher cache points at an interpreter that is now older
+        env = {k: v for k, v in os.environ.items() if k != "MTH_CACHED_INTERPRETER"}
+        env["MTH_NO_CACHE"] = "1"  # the launcher removes the stale cache and searches again
+        try:
+            os.execve("/bin/sh", ["sh", os.path.join(os.path.dirname(os.path.abspath(__file__)), "mth"), *sys.argv[1:]], env)
+        except OSError:
+            pass
     sys.stderr.write("✗ claude-methodology requiere Python >= 3.11.\n")
     sys.exit(1)
+os.environ.pop("MTH_CACHED_INTERPRETER", None)  # the marker is for this check only: do not hand it to child processes
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 

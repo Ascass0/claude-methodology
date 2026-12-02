@@ -57,15 +57,54 @@ def _plan_lines(git: Git, cfg: Config, info: branches.BranchInfo) -> list[str]:
     return lines
 
 
-def _state(cwd: Path) -> list[str]:
+class _SessionGit(Git):
+    """``Git`` that answers each repository-path query once per process (SPEC-0029/AC-10).
+
+    The hook installers, the launcher record, the ``.work/`` check and the smoke check ask for the same
+    paths; those cannot change during the short life of a session hook or of ``mth status``.
+    """
+
+    _PATH_QUERIES = ("--git-path", "--git-common-dir", "--absolute-git-dir")
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._answers: dict[tuple[str, ...], str] = {}
+
+    def out(self, *args: str) -> str:
+        if args[:1] != ("rev-parse",) or not any(a in self._PATH_QUERIES for a in args):
+            return super().out(*args)
+        if args not in self._answers:
+            self._answers[args] = super().out(*args)
+        return self._answers[args]
+
+
+def _open_at(git: Git) -> tuple[Git, Config | MthError]:
+    """``git`` with its configuration, or with the error that made it invalid."""
     try:
-        git = Git.discover(cwd)
-    except MthError:
-        return ["Estado: fuera de un repositorio git."]
-    try:
-        cfg = load(git.root)
+        return git, load(git.root)
     except MthError as exc:
-        return [f"Estado: {exc.message} → {exc.hint or ''}".strip()]
+        return git, exc
+
+
+def _open(cwd: Path) -> tuple[Git, Config | MthError] | None:
+    """The repository of ``cwd`` and its configuration, or the error that made it invalid; None outside git.
+
+    The configuration is loaded here once: the callers share the result (SPEC-0029/AC-09).
+    """
+    try:
+        return _open_at(_SessionGit.discover(cwd))
+    except MthError:
+        return None
+
+
+def _state(cwd: Path, opened: tuple[Git, Config | MthError] | None = None) -> list[str]:
+    if opened is None:
+        opened = _open(cwd)
+    if opened is None:
+        return ["Estado: fuera de un repositorio git."]
+    git, cfg = opened
+    if isinstance(cfg, MthError):
+        return [f"Estado: {cfg.message} → {cfg.hint or ''}".strip()]
     lines = []
     try:
         hook = install_hook(git, cfg["hooks"]["commit_msg"])
@@ -111,17 +150,15 @@ def _state(cwd: Path) -> list[str]:
 def context(cwd: Path, cmd: str) -> str:
     """Everything the hook prints for ``cwd``."""
     try:
-        git = Git.discover(cwd)
+        git = _SessionGit.discover(cwd)
     except MthError:
         return "[claude-methodology] Fuera de un repositorio git: la metodología no aplica."
     if not (git.root / CONFIG_PATH).is_file():
         notice = (PLUGIN_ROOT / "context" / "unadopted.md").read_text(encoding="utf-8")
         return notice.replace("{{MTH}}", cmd)
-    try:
-        cfg: Config | None = load(git.root)
-    except MthError:
-        cfg = None
-    return rules(cfg, cmd) + "\n" + "\n".join(_state(cwd))
+    opened = _open_at(git)
+    cfg = None if isinstance(opened[1], MthError) else opened[1]
+    return rules(cfg, cmd) + "\n" + "\n".join(_state(cwd, opened))
 
 
 def main() -> int:

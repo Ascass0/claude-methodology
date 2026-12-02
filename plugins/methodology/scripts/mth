@@ -2,12 +2,71 @@
 # claude-methodology launcher: runs mth.py with the first Python >= 3.11 available,
 # independent of pyenv/venv shims that may resolve `python3` to an older version.
 # Override with MTH_PYTHON=/path/to/python.
+# The interpreter found is remembered (ADR-0028) so that later calls start no interpreter just to check its version.
+# MTH_LAUNCHER_CACHE moves the cache file; MTH_NO_CACHE=1 ignores and removes it.
 DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-for py in ${MTH_PYTHON:-} python3.14 python3.13 python3.12 python3.11 python3 \
+
+unset MTH_CACHED_INTERPRETER
+
+usable() {  # $1 is a Python >= 3.11
+  command -v "$1" >/dev/null 2>&1 &&
+    "$1" -c 'import sys; sys.exit(sys.version_info < (3, 11))' >/dev/null 2>&1
+}
+
+if [ -n "${MTH_LAUNCHER_CACHE:-}" ]; then
+  CACHE=$MTH_LAUNCHER_CACHE
+elif [ -n "${XDG_CACHE_HOME:-}" ]; then
+  CACHE=$XDG_CACHE_HOME/claude-methodology/launcher/interpreter
+elif [ -n "${HOME:-}" ]; then
+  CACHE=$HOME/.cache/claude-methodology/launcher/interpreter
+else
+  CACHE=
+fi
+
+cached() {  # sets $py to the cached interpreter when the file is one line with an absolute path to a python* executable
+  [ -n "$CACHE" ] && [ -f "$CACHE" ] || return 1
+  { IFS= read -r py && ! IFS= read -r _; } 2>/dev/null < "$CACHE" || return 1
+  case $py in /*) ;; *) return 1 ;; esac
+  case $py in *[![:print:]]*) return 1 ;; esac
+  case ${py##*/} in python*) ;; *) return 1 ;; esac
+  [ -x "$py" ] && [ ! -d "$py" ]
+}
+
+remember() {  # $1 is the interpreter just chosen: write it atomically, owner only; a failure never fails the command
+  [ -n "$CACHE" ] || return 0
+  found=$(command -v "$1" 2>/dev/null)
+  case $found in /*) ;; *) return 0 ;; esac
+  case $CACHE in */*) dir=${CACHE%/*} ;; *) dir=. ;; esac
+  (
+    umask 077
+    [ -d "$dir" ] || mkdir -p "$dir" || exit 0
+    tmp=$dir/.interpreter.$$
+    set -C
+    if printf '%s\n' "$found" > "$tmp" && mv -f "$tmp" "$CACHE"; then :; else rm -f "$tmp"; fi
+  ) >/dev/null 2>&1
+  return 0
+}
+
+if [ -n "${MTH_PYTHON:-}" ] && usable "$MTH_PYTHON"; then
+  unset MTH_NO_CACHE
+  exec "$MTH_PYTHON" "$DIR/mth.py" "$@"
+fi
+
+skip=${MTH_NO_CACHE:-}
+unset MTH_NO_CACHE
+if [ -n "$skip" ]; then
+  [ -n "$CACHE" ] && rm -f "$CACHE" 2>/dev/null
+elif cached; then
+  MTH_CACHED_INTERPRETER=1
+  export MTH_CACHED_INTERPRETER
+  exec "$py" "$DIR/mth.py" "$@"
+fi
+
+for py in python3.14 python3.13 python3.12 python3.11 python3 \
           /usr/bin/python3.14 /usr/bin/python3.13 /usr/bin/python3.12 /usr/bin/python3.11 \
           /usr/local/bin/python3.13 /usr/local/bin/python3.12 /usr/local/bin/python3.11; do
-  if command -v "$py" >/dev/null 2>&1 &&
-     "$py" -c 'import sys; sys.exit(sys.version_info < (3, 11))' >/dev/null 2>&1; then
+  if usable "$py"; then
+    remember "$py"
     exec "$py" "$DIR/mth.py" "$@"
   fi
 done

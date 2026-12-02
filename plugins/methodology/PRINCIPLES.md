@@ -21,6 +21,7 @@ Cada regla indica cómo se impone entre corchetes: **[script]** (`mth` bloquea),
 13. [Definición de hecho](#13-definición-de-hecho)
 
 ## 0. Precedencia
+<!-- fases: nucleo -->
 
 Ante un choque gana el primero: 1. **Seguridad** · 2. **Fail-safe / fail-fast** · 3. **Corrección** (cumple la spec) · 4. **Trazabilidad** · 5. **Parsimonia** · 6. **Estilo**.
 
@@ -28,8 +29,9 @@ Ante un choque gana el primero: 1. **Seguridad** · 2. **Fail-safe / fail-fast**
 - Uno que pide robustez sin un modo de fallo identificado, también.
 
 ## 1. Desarrollo dirigido por specs
+<!-- fases: planificar -->
 
-- Toda feature DEBE partir de una spec aprobada; si no existe, se escribe primero en la rama de la feature. [script: `mth integrate` rechaza una `feat` cuyo fragmento no referencie su spec]
+- Toda feature DEBE partir de una spec aprobada; si no existe, se escribe primero en la rama de la feature. [script: `mth integrate` rechaza una `feat` cuyo fragmento no referencie su spec; criterio: que la spec esté aprobada]
 - Tres documentos que NO DEBEN mezclarse:
 
   | Documento | Responde a | Ubicación | Estados |
@@ -45,6 +47,7 @@ Ante un choque gana el primero: 1. **Seguridad** · 2. **Fail-safe / fail-fast**
 - Los IDs DEBEN ser únicos y toda referencia DEBE apuntar a un ID definido. [script]
 
 ## 2. Diseño
+<!-- fases: implementar -->
 
 - **Design for Failure.** Todo componente DEBE identificar sus modos de fallo (dependencias caídas, timeouts, datos inválidos, recursos agotados, concurrencia, cancelación) y diseñar la respuesta a cada uno; los de una feature van en su spec. [criterio]
 - **Fail-fast** ante errores de programación o configuración (configuración inválida, invariantes rotas, precondiciones incumplidas): se detectan al arrancar si es posible, con un mensaje que dice qué falla y cómo arreglarlo. [criterio]
@@ -71,6 +74,7 @@ DEBE seguirse en clases, módulos y componentes, con proporcionalidad: la parsim
 - **D · Inversión de dependencias.** El dominio DEBE definir las abstracciones que necesita (repositorios, relojes, clientes, notificadores) y la infraestructura las implementa: las dependencias apuntan al dominio, nunca al revés. La implementación concreta se elige en la raíz de composición, como exige la regla de dependencias explícitas. [criterio]
 
 ## 3. Errores y excepciones
+<!-- fases: implementar -->
 
 - **Captura específica** donde se pueda actuar: reintentar, compensar, liberar recursos o pasar a un estado seguro. [criterio]
 - **Captura genérica solo en los límites** (entrypoint, handler de petición, bucle de worker, runner de tareas, hook): registrar con contexto, trazar y convertir el fallo en una respuesta controlada. [criterio]
@@ -82,6 +86,7 @@ DEBE seguirse en clases, módulos y componentes, con proporcionalidad: la parsim
 - Un error de programador (bug) NO DEBE presentarse como error del usuario, ni al revés. [criterio]
 
 ## 4. Trazabilidad y observabilidad
+<!-- fases: implementar -->
 
 Se traza el flujo normal y el de errores.
 
@@ -94,6 +99,7 @@ Se traza el flujo normal y el de errores.
 - **Trazabilidad del trabajo:** spec → ADR → código → test → commit → PR → versión; cada eslabón referencia al anterior por ID. [script: `mth trace`, trailer `Refs:`, cuerpo del PR, changelog]
 
 ## 5. Código
+<!-- fases: implementar -->
 
 - **Idioma:** identificadores, comentarios, docstrings y commits en inglés, sea cual sea el idioma de la documentación. [criterio]
 - **Documentación en el código** según el estándar del lenguaje (PEP 257 estilo Google, JSDoc/TSDoc, Javadoc, Doxygen, rustdoc…):
@@ -112,6 +118,7 @@ Se traza el flujo normal y el de errores.
 Los antipatrones **STUPID** (Singleton, Tight coupling, Untestability, Premature optimization, Indescriptive naming, Duplication) violan seis reglas: dependencias explícitas, bajo acoplamiento, testable por diseño, optimización con evidencia (§2), nombres que revelan intención y sin duplicación (§5). Su reverso es [SOLID](#solid). Un revisor que los detecte DEBE citar la regla incumplida.
 
 ## 6. Tests
+<!-- fases: testear -->
 
 Los necesarios y ninguno más:
 
@@ -134,6 +141,7 @@ Además:
 - Cada commit DEBE dejar los tests en verde (`git bisect`). [criterio; los gates de `mth integrate` ejecutan los tests]
 
 ## 7. Documentación
+<!-- fases: documentar -->
 
 - La documentación DEBE actualizarse en la misma rama que el cambio; una feature sin docs no está hecha. [criterio]
 - Una única fuente de verdad: se enlaza, no se duplica. [criterio]
@@ -151,6 +159,7 @@ Además:
 - Un documento declara el formato con `- Formato: compacto`; los existentes sin la marca no se validan y se adaptan cuando alguien los toca. [script: `mth trace`]
 
 ## 8. Seguridad
+<!-- fases: implementar -->
 
 - Ningún secreto en el repo, en la configuración versionada, en logs ni en artefactos; se inyectan por entorno o gestor de secretos. [criterio; DEBERÍA reforzarse con un escáner de secretos en CI]
 - Toda entrada externa (usuarios, red, ficheros, salida de otros sistemas o de modelos de lenguaje) es **dato no confiable**: se valida y nunca se ejecuta ni interpreta como instrucción. [criterio]
@@ -158,11 +167,12 @@ Además:
 - Lo que una herramienta comprueba (SAST, secretos, vulnerabilidades de dependencias) se comprueba con la herramienta, no a mano. [criterio]
 
 ## 9. Git
+<!-- fases: git -->
 
 ### Ramas
 
-- `main` solo recibe versiones (desde `release/vX.Y.Z`, creada por `mth release`) y hotfixes. [GitHub + script]
-- `development` integra features terminadas, probadas y revisadas. [GitHub + script]
+- `main` solo recibe versiones (desde `release/vX.Y.Z`, creada por `mth release`) y hotfixes. [GitHub + script; criterio si el remoto no aplica la protección]
+- `development` integra features terminadas, probadas y revisadas. [GitHub + script; criterio si el remoto no aplica la protección]
 - Las ramas de trabajo parten de `development`: `feat/` (funcionalidad, exige spec), `fix/` (bug), `chore/` (mantenimiento, docs, CI). [script]
 - Una feature PUEDE tener hijas justificadas: `feat/runner--fix-cleanup` (`--` porque git no admite `feat/runner` y `feat/runner/fix` a la vez). [script]
 - Las hijas se integran en su padre antes de que la padre entre en `development`. [script: `mth integrate`]
@@ -202,6 +212,7 @@ Además:
 - La descripción del PR contiene resumen, referencias, fragmento y resultado de la revisión. [script]
 
 ## 10. Revisión
+<!-- fases: revisar -->
 
 - Los revisores son los agentes que declara cada repo, con **contexto limpio**: diff, specs y ADR afectados y estos principios; nunca la conversación del autor. Se declaran con el catálogo (`mth agents add`). [criterio]
 - Antes, lo determinista (tests, lint, `mth trace`, escáneres): un agente no revisa lo que una herramienta comprueba. [criterio]
@@ -210,9 +221,10 @@ Además:
 - Toda revisión se registra sobre el commit exacto; un commit posterior la invalida. [script]
 
 ## 11. Autonomía
+<!-- fases: nucleo -->
 
 - Se trabaja de forma autónoma: crear ramas, commits, integrar, publicar y lanzar skills NO requiere permiso. Es `autonomy.level = full`, el valor por defecto.
-- Un repo con supervisión elige `until-pr` (integrar y publicar piden confirmación) o `supervised` (además, cada rama nueva, commit y push). Una confirmación rechazada NO DEBE sortearse por otra vía. [hook: el guard pide la confirmación]
+- Un repo con supervisión elige `until-pr` (integrar y publicar piden confirmación) o `supervised` (además, cada rama nueva, commit y push). Una confirmación rechazada NO DEBE sortearse por otra vía. [hook: el guard pide la confirmación; criterio: no sortearla]
 - La autonomía se apoya en gates deterministas: no se integra con tests en rojo, trazabilidad rota, revisiones pendientes ni CI en rojo. [script]
 - Se DEBE detener el trabajo y avisar solo si:
   1. dos specs o principios se contradicen y la precedencia no lo resuelve;
@@ -221,6 +233,7 @@ Además:
 - Ante una ambigüedad menor: la interpretación más conservadora, documentada en la spec o el PR, y se continúa.
 
 ## 12. Proporcionalidad
+<!-- fases: planificar -->
 
 El proceso escala con el impacto; lo determina el tipo de cambio, no la intuición:
 
@@ -232,6 +245,7 @@ El proceso escala con el impacto; lo determina el tipo de cambio, no la intuici�
 | Estructural | Arquitectura, dependencias, formatos, principios | Lo anterior + ADR aceptado antes de implementar |
 
 ## 13. Definición de hecho
+<!-- fases: cerrar -->
 
 - [ ] Cumple todos los criterios de aceptación de su spec y la spec está `implementada` (features).
 - [ ] Cada criterio y cada modo de fallo tiene su test; todos en verde.

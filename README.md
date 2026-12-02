@@ -277,7 +277,7 @@ Si un repositorio necesita supervisión, elige `until-pr` o `supervised` en `aut
 - **El guard por agente no es una frontera de seguridad.** En los trabajadores con denylist, `python script.py` puede hacer cualquier cosa, también un `git push`, y las expansiones de shell (`g$'it' push`) no se analizan. Las fronteras reales son `isolation: worktree`, los rulesets de GitHub y, para `lector-estado`, `mth db-query`. En los agentes de allowlist (revisores, `lector-estado`, `respondedor-incidencias`), el guard rechaza programas con ruta, expansiones de shell sin comillas y filtros que escriben ([docs/catalogo-de-agentes.md](docs/catalogo-de-agentes.md)).
 - **Depende de que Claude Code envíe `agent_id` y `agent_type`** en el payload del hook (verificado en Claude Code 2.1.330). Si dejara de enviarlos, el guard fallaría abierto sin aviso: `mth smoke` lo comprueba con un subagente canario ([SPEC-0014](specs/features/SPEC-0014-prueba-de-humo-de-los-agentes.md), [ADR-0010](specs/adr/process/ADR-0010-la-prueba-de-humo-exige-evidencia-independiente-del-guard.md)) y registra la versión de Claude Code que pasó; `mth session` y `mth doctor` avisan cuando cambia. Ejecútalo al actualizar Claude Code y antes de cada versión del plugin; el [procedimiento manual](docs/catalogo-de-agentes.md#prueba-de-humo) sigue disponible. Los hooks del frontmatter de los subagentes no se aplican en 2.1.330, por eso las plantillas no los usan.
 - **Falsos positivos aceptados por fallar cerrado:** `deny_operators` busca subcadenas, así que `git grep ">"` se bloquea en los revisores; y `-F`, prohibido en `respondedor-incidencias` por `gh api`, también afecta a `git grep -F`.
-- **Coste del guard por agente:** unos 3 ms por llamada de la sesión principal y unos 50 ms por llamada de un subagente del catálogo (medido en WSL).
+- **Coste del guard:** ~35 ms por llamada con un comando que no es de git y ~60 ms con uno de git (medido en WSL2, con el lanzador y su caché del intérprete). Un subagente del catálogo paga además su guard por agente (~50 ms).
 - **Copias desactualizadas:** los agentes instalados solo se actualizan si alguien ejecuta `mth agents sync`; `mth doctor` avisa pero no bloquea.
 - **`mth db-query` solo abre bases dentro del repositorio.** Un alias que apunte fuera (ruta absoluta, `..` o enlace) se rechaza.
 - **SQLite en WAL:** `mode=ro` necesita poder crear o leer el fichero `-shm`.
@@ -285,6 +285,12 @@ Si un repositorio necesita supervisión, elige `until-pr` o `supervised` en `aut
 - **El `orquestador` (perfil `autonomo`) es experimental.**
 - **Hook `commit-msg`:** script `sh`; no probado en Windows nativo.
 - **Perfil de lenguaje:** las reglas de código son genéricas. Los perfiles por lenguaje se añadirán como referencias de las skills cuando haya un segundo proyecto que los justifique.
+
+## Rendimiento y contexto
+
+- **Lanzador:** `scripts/mth` guarda en la caché del usuario (`$MTH_LAUNCHER_CACHE` o `~/.cache/claude-methodology/launcher/interpreter`) la ruta del Python ≥ 3.11 que eligió, y no arranca un intérprete por candidato. `MTH_PYTHON` tiene prioridad y `MTH_NO_CACHE=1` la desactiva ([ADR-0028](specs/adr/process/ADR-0028-cache-del-interprete-del-lanzador.md)).
+- **Principios por fase:** el modelo no carga `PRINCIPLES.md` entero. `mth principles <fase>` imprime las secciones de una fase sin las reglas que ya impone un script, un hook o GitHub, que se aprenden en su rechazo; `mth principles --list` muestra las fases y las skills `mth-*` dicen cuáles cargan ([ADR-0029](specs/adr/process/ADR-0029-entrega-del-contexto-por-fase.md)).
+- **Benchmark:** `python3 bench/mth_bench.py --runs 20 --json` mide latencia (mediana, p10/p90, IQR), RSS pico y el contexto siempre cargado (caracteres / 4) de los comandos y hooks; `--compare ANTES DESPUÉS` indica si una mejora supera el IQR. Es informativo y no forma parte de la suite ([SPEC-0029](specs/features/SPEC-0029-rendimiento-de-arranque-y-contexto-inyectado.md)).
 
 ## Desarrollo del plugin
 

@@ -7,6 +7,8 @@ description: Hace commits temáticos con Conventional Commits validado, cuerpo y
 
 `mth` es el comando del contexto de sesión (`$MTH`).
 
+Principios: `mth principles git` antes de empezar.
+
 ## Cuándo
 
 Se commitea **al terminar**, no mientras se trabaja: primero todo el cambio desarrollado, probado, documentado y con los gates en verde, y solo entonces se agrupa en commits. Un commit no es un punto de guardado. Un fallo que aparece antes de commitear se corrige en el árbol y entra en el commit de su tema; nunca genera un commit «fix» propio. Si ya commiteaste un tema y su arreglo es de ese mismo tema y no se ha subido, `git commit --amend` o `git reset --soft` y se rehace el commit.
