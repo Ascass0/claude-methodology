@@ -64,7 +64,7 @@ class QuotedOperatorTests(unittest.TestCase):
         # verifies: SPEC-0033/AC-07
         for text in ("a 'b' \"c\" \\d e", "x \"$(y)\" '$z' \\$w", "'unclosed", "\"also unclosed", "end\\"):
             with self.subTest(text=text):
-                self.assertEqual("".join(ch for _, ch, _ in agent_guard._scan(text)), text)  # every character, once
+                self.assertEqual("".join(ch for _, ch, _ in agent_guard._scan(text)[0]), text)  # every character, once
         self.assertEqual(unquoted_expansion("echo '$x' \"$y\""), "$")
         self.assertIsNone(unquoted_expansion("echo '$x' \\$y HEAD~1"))
         self.assertEqual(unquoted_expansion("echo ~/x"), "~")

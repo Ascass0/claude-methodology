@@ -118,34 +118,35 @@ def _normalize(tok: list[str], strict: bool) -> list[str]:
 _DOUBLE_ESCAPABLE = set('$`"\\\n')  # what a backslash escapes inside double quotes
 
 
-def _scan(command: str):
-    """Yield ``(index, char, context)`` for each character of ``command`` (ADR-0030).
+def _scan(command: str) -> tuple[list[tuple[int, str, str]], str | None]:
+    """Classify each character of ``command`` as ``(index, char, context)`` (ADR-0030).
 
     The context is ``plain``, ``double``, ``single`` or ``escaped``; a quote that opens or closes a
-    span and the backslash that escapes are reported as ``plain``. Returns the final state through
-    ``StopIteration.value``: ``None`` when every quote is closed, the open quote otherwise.
+    span and the backslash that escapes are reported as ``plain``. The second value is the quote
+    left open at the end, or None when every quote is closed.
     """
+    chars: list[tuple[int, str, str]] = []
     quote = None
     i = 0
     while i < len(command):
         ch = command[i]
         if quote == "'":
-            yield i, ch, "plain" if ch == "'" else "single"
+            chars.append((i, ch, "plain" if ch == "'" else "single"))
             quote = None if ch == "'" else quote
         elif ch == "\\" and (quote is None or (quote == '"' and command[i + 1:i + 2] in _DOUBLE_ESCAPABLE)):
-            yield i, ch, "plain"
+            chars.append((i, ch, "plain"))
             if i + 1 < len(command):
-                yield i + 1, command[i + 1], "escaped"
+                chars.append((i + 1, command[i + 1], "escaped"))
             i += 1
         elif quote == '"':
-            yield i, ch, "plain" if ch == '"' else "double"
+            chars.append((i, ch, "plain" if ch == '"' else "double"))
             quote = None if ch == '"' else quote
         else:
-            yield i, ch, "plain"
+            chars.append((i, ch, "plain"))
             if ch in "'\"":
                 quote = ch
         i += 1
-    return quote
+    return chars, quote
 
 
 def unquoted_expansion(command: str) -> str | None:
@@ -155,7 +156,7 @@ def unquoted_expansion(command: str) -> str | None:
     any quotes. ``$MTH`` in program position must have been replaced before.
     """
     previous = " "
-    for _, ch, context in _scan(command):
+    for _, ch, context in _scan(command)[0]:
         at_word_start = previous in " \t\n;|&=:("
         previous = ch
         if context in ("plain", "double") and ch in "$`":
@@ -174,17 +175,10 @@ def denied_operator(command: str, operators: list[str]) -> str | None:
     plain text, and none when quoted with ``'`` or escaped. With an unclosed quote the answer falls
     back to a substring search over the whole text (fail-safe).
     """
-    chars = _scan(command)
-    contexts: dict[int, str] = {}
-    while True:
-        try:
-            i, _, context = next(chars)
-        except StopIteration as done:
-            unclosed = done.value
-            break
-        contexts[i] = context
+    chars, unclosed = _scan(command)
     if unclosed:
         return next((op for op in operators if op in command), None)
+    contexts = {i: context for i, _, context in chars}
     for op in operators:
         active = ("plain", "double") if op[:1] in ("$", "`") else ("plain",)
         start = command.find(op)
@@ -258,15 +252,24 @@ def _check_filter(words: list[str], deny_flags: list[str]) -> None:
             previous = a
 
 
-def _denied_flags(bash: dict, words: list[str]) -> list[str]:
-    """``deny_flags`` plus the options ``deny_flags_for`` forbids for the program of ``words`` (ADR-0030)."""
-    flags = list(bash.get("deny_flags", []))
+def _deny_flags_for(bash: dict) -> dict[str, list[str]]:
+    """The ``deny_flags_for`` table of the guard.
+
+    Raises:
+        Denied: It is not a table of lists of strings.
+    """
     per_program = bash.get("deny_flags_for", {})
     if not isinstance(per_program, dict) or not all(
             isinstance(k, str) and isinstance(v, list) and all(isinstance(f, str) for f in v)
             for k, v in per_program.items()):
         raise Denied("`deny_flags_for` debe ser una tabla de listas de textos.", category="config")
-    for prefix, extra in per_program.items():
+    return per_program
+
+
+def _denied_flags(bash: dict, words: list[str]) -> list[str]:
+    """``deny_flags`` plus the options ``deny_flags_for`` forbids for the program of ``words`` (ADR-0030)."""
+    flags = list(bash.get("deny_flags", []))
+    for prefix, extra in _deny_flags_for(bash).items():
         if _starts(words, prefix):
             flags += extra
     return flags
@@ -315,7 +318,7 @@ def check_bash(rules: dict, command: str) -> None:
     mode = bash.get("mode")
     if mode not in ("allowlist", "denylist"):
         raise Denied(f"Modo de guard desconocido: {mode!r}.")
-    _denied_flags(bash, [])  # a malformed deny_flags_for rejects the guard before anything is decided
+    _deny_flags_for(bash)  # a malformed table rejects the guard before anything is decided
     command = _FD_DUP.sub(" ", command)
     op = denied_operator(command, bash.get("deny_operators", []))
     if op:
