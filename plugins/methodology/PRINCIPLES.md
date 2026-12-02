@@ -190,7 +190,8 @@ Además:
 ### Commits
 
 - **Temáticos:** agrupan por relación, no por fichero, tarea, oleada ni momento; el atómico es la excepción y se justifica en el cuerpo. Un commit temático NO ES un volcado de fin de jornada: tiene un tema identificable y deja la build en verde. [criterio]
-- **Se commitea al terminar:** el cambio se desarrolla, prueba y documenta entero y con los gates en verde, y solo entonces se agrupa en commits. Un fallo que aparece antes de commitear se corrige en el árbol y entra en el commit de su tema; NO DEBE crear un commit propio. [criterio]
+- **Una razón de existir:** un commit se puede revertir solo con la build en verde; van aparte la spec o el ADR, el refactor, cada comportamiento y las plantillas del catálogo. [criterio]
+- **Se commitea al terminar,** con el cambio entero desarrollado, probado, documentado y con los gates en verde. Un fallo previo se corrige en el commit de su tema; NO DEBE tener commit propio. [criterio]
 - **Conventional Commits** con cuerpo y trailer de referencias [script + hook]:
 
   ```
