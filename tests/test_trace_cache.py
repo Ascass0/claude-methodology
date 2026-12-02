@@ -27,6 +27,7 @@ TEST = f"def test_a():\n    # verifies: {SPEC_ID}/AC-01\n    pass\n"
 class ReadOnceTests(unittest.TestCase):
     def test_every_file_is_read_once_by_the_checks_the_registry_and_the_single_test_warning(self):
         # regression: trace read each spec four times (two checkers, each with its own registry)
+        # verifies: SPEC-0029/AC-11
         root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, root)
         for rel, text in {f"specs/features/{SPEC_ID}-a.md": SPEC, "tests/test_a.py": TEST}.items():

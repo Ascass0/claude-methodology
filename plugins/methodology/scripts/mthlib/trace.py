@@ -224,10 +224,9 @@ class Tracer:
     def _references(self, texts: dict[str, str]) -> list[Finding]:
         out = []
         for path, text in texts.items():
-            for lineno, line in enumerate(text.splitlines(), 1):
-                for ident in self.registry.find(line):
-                    if not self.registry.is_defined(ident):
-                        out.append(Finding(path, lineno, f"referencia a {ident}, que no está definido"))
+            for lineno, ident in self.registry.occurrences(text):
+                if not self.registry.is_defined(ident):
+                    out.append(Finding(path, lineno, f"referencia a {ident}, que no está definido"))
         return out
 
     def _links(self, texts: dict[str, str]) -> list[Finding]:
