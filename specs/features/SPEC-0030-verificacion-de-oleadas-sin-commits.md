@@ -3,7 +3,7 @@
 - Estado: aprobada
 - Fecha: 2026-12-02
 - Formato: compacto
-- ADRs: —
+- ADRs: [ADR-0031](../adr/process/ADR-0031-los-commits-se-hacen-al-terminar-el-desarrollo.md), [ADR-0032](../adr/process/ADR-0032-plan-verify-compara-con-una-linea-base.md)
 - Sustituye a: —
 - Seguridad: ninguna
 
