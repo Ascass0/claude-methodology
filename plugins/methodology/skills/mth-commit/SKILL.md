@@ -7,6 +7,8 @@ description: Hace commits temáticos con Conventional Commits validado, cuerpo y
 
 `mth` es el comando del contexto de sesión (`$MTH`).
 
+Principios: `mth principles git` antes de empezar.
+
 ## Agrupar
 
 1. `git status` y `git diff`: identifica los temas (una capacidad, un fix, un refactor, la documentación de una feature, sus tests).

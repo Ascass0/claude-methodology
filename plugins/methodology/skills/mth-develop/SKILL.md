@@ -7,6 +7,8 @@ description: Ciclo autónomo de desarrollo dirigido por specs, de la spec a la v
 
 `mth` es el comando que aparece en el contexto de sesión (`sh …/scripts/mth`), también disponible como `$MTH`. Trabajas sin pedir permiso, salvo los pasos que `autonomy.level` reserva a la persona: el guard te pide su confirmación y, si la rechaza, no lo reintentas por otra vía. Ejecuta `mth status` si no sabes en qué punto estás.
 
+Principios: `mth principles planificar implementar testear cerrar` antes de empezar.
+
 ## 1. Clasifica el cambio (PRINCIPLES §12)
 
 | Tipo | Rama | Spec | Fragmento | Revisión |

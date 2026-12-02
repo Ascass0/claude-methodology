@@ -7,6 +7,8 @@ description: Integra la rama actual en su destino (hija en su padre, feature en 
 
 `mth` es el comando del contexto de sesión (`$MTH`).
 
+Principios: `mth principles git cerrar` antes de empezar.
+
 ## Pasos
 
 1. Árbol limpio, commits hechos (skill `mth-commit`).

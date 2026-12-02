@@ -1,7 +1,7 @@
 <!-- claude-methodology:start -->
 ## Metodología
 
-Repo bajo **claude-methodology**: configuración en `.claude/methodology.toml`; los principios se cargan al iniciar cada sesión.
+Repo bajo **claude-methodology**: configuración en `.claude/methodology.toml`; los principios se cargan por fase con `mth principles`.
 
 - Docs: `{{DOCS}}/` · Specs: `{{SPECS}}/` · ADRs: `{{ADR}}/<categoría>/`
 - Fragmentos: `{{CHANGES}}/` · Changelog: `{{CHANGELOG}}`

@@ -20,10 +20,10 @@ def description(path: Path) -> str:
 # Characters before SPEC-0018 (git show development:<file>); `descripciones` is the sum over skills / agents.
 BEFORE = {"core.md": 2487, "claude-block.md": 492, "PRINCIPLES.md": 22720, "skills": 3276, "agents": 4975}
 # Normative words (DEBE, NO DEBE, DEBERÍA, PUEDE) per section of PRINCIPLES.md before SPEC-0018
-# (git show origin/development:plugins/methodology/PRINCIPLES.md; section 7 and the core.md rules include what SPEC-0018 adds). Per section, so that rules added
+# (git show origin/development:plugins/methodology/PRINCIPLES.md; section 7 includes what SPEC-0018 adds). Per section, so that rules added
 # in one (the EARS lines of section 7) cannot hide a rule lost in another.
 NORMATIVE_BEFORE = {1: 8, 2: 20, 3: 6, 4: 1, 5: 13, 6: 3, 7: 9, 8: 1, 9: 7, 10: 2, 11: 2}
-CORE_RULES_BEFORE, CORE_STOPS_BEFORE = 9, 3
+CORE_STOPS_BEFORE = 3
 # Optional catalog agents added after SPEC-0018 (SPEC-0027, SPEC-0028): their description loads only when a repo installs
 # them, and test_catalog bounds its length, so they are outside the «lighter than before SPEC-0018» comparison.
 ADDED_LATER = {"auditor-estatico", "auditor-ejecucion"}
@@ -50,10 +50,10 @@ class LoadedContextTests(unittest.TestCase):
         for number, before in NORMATIVE_BEFORE.items():
             with self.subTest(section=number):
                 self.assertGreaterEqual(counts[number], before)
+        # The rules core.md used to list moved to the phases of `mth principles` or to the tool that enforces them
+        # (SPEC-0018/AC-09, SPEC-0029/AC-16): test_rule_inventory checks where each one lives. The stops stay in core.md.
         core = (PLUGIN / "context/core.md").read_text(encoding="utf-8")
-        rules = core.split("**Reglas que no se negocian:**")[1].split("**Te detienes")[0]
-        stops = core.split("**Te detienes y avisas solo si:**")[1].split("Principios completos")[0]
-        self.assertGreaterEqual(len(re.findall(r"^- ", rules, re.M)), CORE_RULES_BEFORE)
+        stops = core.split("**Te detienes y avisas solo si:**")[1]
         self.assertGreaterEqual(stops.count(";") + 1, CORE_STOPS_BEFORE)
 
 

@@ -7,6 +7,8 @@ description: Publica una versión (development → main con merge commit, tag Se
 
 `mth` es el comando del contexto de sesión (`$MTH`). La publicación es autónoma con la CI en verde (con `autonomy.level` `until-pr` o `supervised`, el guard pide antes la confirmación de la persona).
 
+Principios: `mth principles git` antes de empezar.
+
 ## Decidir si publicar y con qué nivel (autónomo)
 
 No decides por intuición: lo calcula `mth`. Tras **cada integración en `development`**, ejecuta `mth release --plan` (solo lee; desde `development`). Imprime los fragmentos con su nivel, el nivel resultante, la versión propuesta y una decisión con sus motivos:

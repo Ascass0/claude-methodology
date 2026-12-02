@@ -7,6 +7,8 @@ description: Crea y mantiene specs (qué se construye y cómo se acepta) y ADR (
 
 `mth` es el comando del contexto de sesión (`$MTH`). Escribe en español.
 
+Principios: `mth principles planificar documentar` antes de empezar.
+
 ## Crear
 
 - Spec: `mth doc spec --title "Título"` → `specs/features/SPEC-NNNN-titulo.md`

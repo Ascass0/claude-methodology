@@ -10,7 +10,7 @@ Este es el repositorio de desarrollo del plugin de metodología (`plugins/method
 <!-- claude-methodology:start -->
 ## Metodología
 
-Repo bajo **claude-methodology**: configuración en `.claude/methodology.toml`; los principios se cargan al iniciar cada sesión.
+Repo bajo **claude-methodology**: configuración en `.claude/methodology.toml`; los principios se cargan por fase con `mth principles`.
 
 - Docs: `docs/` · Specs: `specs/features/` · ADRs: `specs/adr/<categoría>/`
 - Fragmentos: `changes/` · Changelog: `CHANGELOG.md`
