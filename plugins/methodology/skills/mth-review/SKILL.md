@@ -20,7 +20,7 @@ Los revisores del catálogo (`revisor-seguridad`, `revisor-fallos`, `revisor-adr
 
 ## Revisar
 
-Lanza los revisores obligatorios **en el orden de `review.agents`**: el `verificador` primero y, si no hay bloqueantes, el resto como subagentes (herramienta Agent con su nombre y el modelo `models.review` que muestra `mth models`; los del plugin pueden aparecer con el prefijo `methodology:`), en paralelo si es posible. A cada uno, este encargo y nada más (contexto limpio: ni la conversación ni tu razonamiento):
+Lanza los revisores obligatorios **en el orden de `review.agents`**: el `verificador` primero y, si no hay bloqueantes, el resto como subagentes (herramienta Agent con su nombre y el modelo que `mth models` muestra para él (`models.review`, o el de `models.reviewers` si el agente lo tiene); los del plugin pueden aparecer con el prefijo `methodology:`), en paralelo si es posible. A cada uno, este encargo y nada más (contexto limpio: ni la conversación ni tu razonamiento):
 
 ```
 Revisa la rama <rama> respecto a <destino>.

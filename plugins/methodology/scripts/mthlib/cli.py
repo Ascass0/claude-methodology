@@ -345,6 +345,8 @@ def _cmd_models(_: argparse.Namespace) -> int:
     for role, label in (("task", "Tareas del plan sin modelo"), ("review", "Revisores"),
                         ("documenter", "Documentador")):
         print(f"{label}: {models[role]}")
+    for agent, alias in models["reviewers"].items():
+        print(f"  {agent}: {alias}")
     print("Planificador: opus (fijo)")
     return 0
 

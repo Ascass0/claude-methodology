@@ -57,7 +57,7 @@ DEFAULTS: dict[str, Any] = {
     "audit": {"targets": []},
     "release": {"github_release": True, "sign_tags": False, "tag_prefix": "v", "version_files": []},
     "models": {"ladder": ["haiku", "sonnet", "opus"], "task": "sonnet",
-               "review": "sonnet", "documenter": "sonnet"},
+               "review": "sonnet", "documenter": "sonnet", "reviewers": {}},
     "language": {"docs": "es"},
     "hooks": {"commit_msg": "own", "pre_commit": "own"},
     "autonomy": {"level": "full"},
@@ -94,7 +94,7 @@ _SCHEMA: dict[str, Any] = {
     "secrets": {"mode": str, "hook": str, "ci": str, "baseline": str},
     "audit": {"targets": list},
     "release": {"github_release": bool, "sign_tags": bool, "tag_prefix": str, "version_files": list},
-    "models": {"ladder": list, "task": str, "review": str, "documenter": str},
+    "models": {"ladder": list, "task": str, "review": str, "documenter": str, "reviewers": dict},
     "language": {"docs": str},
     "hooks": {"commit_msg": str, "pre_commit": str},
     "autonomy": {"level": str},
@@ -232,7 +232,7 @@ def _check_semantics(data: dict[str, Any]) -> None:
             raise MthError(f"'trace.test_patterns.\"{glob}\"' no es una expresión regular válida: {exc}.") from exc
     if data["language"]["docs"] not in lang.LANGUAGES:
         raise MthError(f"'language.docs' = '{data['language']['docs']}' no es un idioma admitido ({', '.join(lang.LANGUAGES)}).")
-    _check_models(data["models"])
+    _check_models(data["models"], data["review"]["agents"])
     catalog.validate_vars(data["agents"], catalog.CATALOG_DIR)
     agents = data["review"]["agents"]
     if len(set(agents)) != len(agents) or not all(isinstance(a, str) and a for a in agents):
@@ -244,7 +244,7 @@ def _check_semantics(data: dict[str, Any]) -> None:
             raise MthError(f"'review.paths.{agent}' debe ser una lista no vacía de globs.")
 
 
-def _check_models(models: dict[str, Any]) -> None:
+def _check_models(models: dict[str, Any], reviewers: list[str]) -> None:
     ladder = models["ladder"]
     if not ladder or not all(isinstance(m, str) for m in ladder) or len(set(ladder)) != len(ladder):
         raise MthError("'models.ladder' debe ser una lista no vacía de alias sin repetir.")
@@ -255,6 +255,11 @@ def _check_models(models: dict[str, Any]) -> None:
     for role in MODEL_ROLES:
         if models[role] not in ladder:
             raise MthError(f"'models.{role}' = '{models[role]}' no está en models.ladder.")
+    for agent, alias in models["reviewers"].items():
+        if agent not in reviewers:
+            raise MthError(f"'models.reviewers.{agent}' no corresponde a ningún agente de review.agents.")
+        if alias not in ladder:
+            raise MthError(f"'models.reviewers.{agent}' = '{alias}' no está en models.ladder.")
 
 
 def parse(root: Path, text: str, source: str = str(CONFIG_PATH)) -> Config:
