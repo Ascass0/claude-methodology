@@ -307,7 +307,11 @@ def _cmd_plan(args: argparse.Namespace) -> int:
     differing = ctx.git.worktree_changes()
     begin_hint = f"Regenérala con `mth plan begin {args.target} --wave {args.wave}`."
     baseline = plan.load_baseline(plan.baseline_path(flow.plans_dir(ctx), args.target, args.wave), begin_hint)
-    changed = differing if baseline is None else plan.changed_since(baseline, ctx.root, differing)
+    if baseline is None:
+        warn(f"Sin línea base de la oleada {args.wave}: se verifica contra HEAD (`mth plan begin {args.target} --wave {args.wave}` la crea).")
+        changed = differing
+    else:
+        changed = plan.changed_since(baseline, ctx.root, differing)
     result = plan.verify_wave(tasks, args.wave, manifests, changed)
     errors += result.errors
     for task_id, (outcome, digest) in sorted(result.outcomes.items()):

@@ -420,20 +420,34 @@ def baseline_path(plans_dir: Path, spec_id: str, wave: int) -> Path:
 
 
 def _state(root: Path, rel: str) -> str:
-    """Content identity of a path: a hash, or ``deleted``."""
+    """Content identity of a path: a hash, or ``deleted``.
+
+    Raises:
+        MthError: The file exists but cannot be read.
+    """
     path = root / rel
-    if path.is_symlink():
-        return "link:" + hashlib.sha256(str(path.readlink()).encode()).hexdigest()
-    if not path.is_file():
-        return _DELETED
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    try:
+        if path.is_symlink():
+            return "link:" + hashlib.sha256(str(path.readlink()).encode()).hexdigest()
+        if not path.is_file():
+            return _DELETED
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError as exc:
+        raise MthError(f"No se puede leer '{rel}' para la línea base de la oleada: {exc.strerror or exc}.",
+                       hint="Corrige los permisos del fichero o descártalo, y repite el comando.") from exc
 
 
 def save_baseline(path: Path, root: Path, differing: set[str]) -> int:
     """Record the state of every file that differs from HEAD; returns how many."""
     state = {rel: _state(root, rel) for rel in sorted(differing)}
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(state, indent=1, sort_keys=True), encoding="utf-8")
+    pending = path.with_name(path.name + ".tmp")  # a rename keeps an interrupted write from leaving a truncated baseline
+    try:
+        pending.write_text(json.dumps(state, indent=1, sort_keys=True), encoding="utf-8")
+        pending.replace(path)
+    except OSError:
+        pending.unlink(missing_ok=True)  # an interrupted write leaves nothing behind
+        raise
     return len(state)
 
 

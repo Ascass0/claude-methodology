@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -79,6 +80,27 @@ class BaselineTests(RepoTestCase):
         self.write("src/c.py", "c = 1\n")
         out = self.verify(self.wave_one(), ok=False)
         self.assertIn("cambio que ningún manifiesto declara: 'src/c.py'", out)
+
+    def test_without_a_baseline_verify_says_it_compares_with_head(self):
+        # verifies: SPEC-0030/AC-04
+        out = self.verify(self.wave_one(), ok=True)
+        self.assertIn(f"Sin línea base de la oleada 1: se verifica contra HEAD (`mth plan begin {SPEC_ID} --wave 1`", out)
+
+    def test_an_unreadable_file_is_reported_not_a_traceback(self):
+        # verifies: SPEC-0030/FM-04
+        if os.geteuid() == 0:
+            self.skipTest("root reads any file")
+        secret = self.write("locked.txt", "x\n")
+        secret.chmod(0)
+        out = self.begin(ok=False)
+        self.assertIn("locked.txt", out)
+        self.assertNotIn("Traceback", out)
+        self.assertFalse(self.baseline_file().exists())
+
+    def test_begin_leaves_no_temporary_file(self):
+        # verifies: SPEC-0030/AC-01
+        self.begin()
+        self.assertEqual([p.name for p in self.baseline_file().parent.iterdir() if p.name.endswith(".tmp")], [])
 
     def test_an_invalid_baseline_fails_and_names_begin(self):
         # verifies: SPEC-0030/AC-05

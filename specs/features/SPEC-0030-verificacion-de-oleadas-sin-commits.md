@@ -38,6 +38,7 @@
 | FM-01 | La línea base no es JSON válido o no tiene la forma esperada | `verify` falla nombrando el fichero y cómo regenerarla con `begin`; no la ignora | AC-05 |
 | FM-02 | `begin` o `verify` sin `--wave`, o con una oleada que el plan no tiene | Error que lo dice; no se escribe nada | AC-06 |
 | FM-03 | Un fichero cambia de contenido y vuelve al original durante la oleada | No cuenta como cambiado | AC-02 |
+| FM-04 | Un fichero que difiere de `HEAD` no se puede leer al hacer `begin` | Error que nombra el fichero y cómo resolverlo; no se escribe la línea base | AC-01 |
 
 ## Criterios de aceptación
 
