@@ -201,11 +201,13 @@ def _toml_value(v: Any) -> str:
         return '"' + v.replace("\\", "\\\\").replace('"', '\\"') + '"'
     if isinstance(v, list):
         return "[" + ", ".join(_toml_value(x) for x in v) + "]"
+    if isinstance(v, dict):  # an inline table: the keys are quoted, they may hold spaces (`deny_flags_for`)
+        return "{ " + ", ".join(f"{_toml_value(str(k))} = {_toml_value(x)}" for k, x in v.items()) + " }"
     raise TemplateError(f"Valor no admitido en un guard: {v!r}.")
 
 
 def _dump_guard(data: dict[str, Any]) -> str:
-    """Canonical TOML of a guard: top-level scalars first, then one level of tables."""
+    """Canonical TOML of a guard: top-level scalars first, then one level of tables (deeper ones inline)."""
     lines = [f"{k} = {_toml_value(v)}" for k, v in data.items() if not isinstance(v, dict)]
     if lines:
         lines.append("")
@@ -214,8 +216,6 @@ def _dump_guard(data: dict[str, Any]) -> str:
             continue
         lines.append(f"[{table}]")
         for k, v in body.items():
-            if isinstance(v, dict):
-                raise TemplateError(f"Tabla anidada no admitida en un guard: {table}.{k}.")
             lines.append(f"{k} = {_toml_value(v)}")
         lines.append("")
     return "\n".join(lines)

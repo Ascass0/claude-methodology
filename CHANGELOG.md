@@ -6,6 +6,32 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 <!-- mth:releases -->
 
+## [0.20.0] - 2026-12-02
+
+### Añadido
+- `[models.reviewers]` fija el modelo de cada revisor (`revisor-seguridad = "opus"`) y `mth models` lo muestra; el resto sigue con `models.review`. Sin configurarlo, nada cambia. (SPEC-0032)
+- `mth plan begin SPEC-NNNN --wave N` anota lo que ya difiere de `HEAD`, y `mth plan verify` atribuye a la oleada solo lo que cambia después. Una feature con varias oleadas se verifica sin commits entre ellas y los commits de la rama quedan temáticos. Sin línea base, `verify` funciona como antes. (SPEC-0030)
+- `mth principles` con el nombre de una fase imprime los principios que aplican en una fase del trabajo, sin las reglas que ya impone una herramienta; `--list` muestra las fases. Las skills `mth-*` declaran cuáles cargan. (SPEC-0029, ADR-0027, ADR-0028, ADR-0029)
+- `bench/mth_bench.py`: benchmark de latencia, memoria y contexto siempre cargado, con `--compare` contra el IQR de una línea base. (SPEC-0029, ADR-0027, ADR-0028, ADR-0029)
+
+### Cambiado
+- El guard de `Bash` decide sin cargar la configuración cuando la llamada solo contiene comandos que no juzga o subcomandos de git de solo lectura: `git status` baja de 62 a 30 ms y un comando cualquiera de 36 a 28 ms (mediana de 30 ejecuciones, WSL2). Los comandos que escriben o que `mth` confirma siguen el camino completo con la misma decisión. (SPEC-0031)
+- El guard ya no importa `dataclasses` ni `inspect`. (SPEC-0031)
+- La metodología pide commitear al terminar el desarrollo y agrupar por tema: un commit tiene una sola razón de existir y se puede revertir solo con la build en verde; un fallo previo al commit se corrige en el commit de su tema. Lo recogen PRINCIPLES §9 y las skills `mth-commit` y `mth-develop` (ADR-0031). (ADR-0031, SPEC-0029)
+- La optimización del arranque, del contexto y de los guards se describe en los fragmentos de cada cambio: caché del intérprete y principios por fase (SPEC-0029), línea base de oleadas, guard de solo lectura, modelo por revisor y comillas en el guard por agente. (ADR-0031, SPEC-0029)
+- El lanzador `mth` cachea el intérprete Python elegido y no arranca uno por candidato: cada comando y hook ahorra ~60 ms en WSL2 (guard 96 a 35 ms, y a 28 ms con el atajo de solo lectura; `status` 169 a 106, sesión 165 a 97, `trace` 251 a 175, `commit-msg` 127 a 68; mediana de 20 ejecuciones en WSL2, reproducible con `python3 bench/mth_bench.py --runs 20` y `--compare ANTES DESPUÉS`). (SPEC-0029, ADR-0027, ADR-0028, ADR-0029)
+- `core.md` baja de 612 a 385 tokens estimados y la salida de la sesión de 782 a 574: los principios se cargan por fase y las reglas mecánicas se aprenden en su rechazo. (SPEC-0029, ADR-0027, ADR-0028, ADR-0029)
+- `mth agents list` ya no repite las descripciones de los agentes. (SPEC-0029, ADR-0027, ADR-0028, ADR-0029)
+- Los rechazos mecánicos (guard, commits, trazabilidad, ramas) dicen qué hacer a continuación. (SPEC-0029, ADR-0027, ADR-0028, ADR-0029)
+- `mth trace` resuelve las referencias en una pasada por documento (33 a 14 ms) y la sesión y `status` cargan la configuración una sola vez y no repiten llamadas a git. (SPEC-0029, ADR-0027, ADR-0028, ADR-0029)
+- SPEC-0018 AC-09 deja de exigir la lista de reglas de `core.md` y conserva la de paradas. (SPEC-0029, ADR-0027, ADR-0028, ADR-0029)
+- Objetivos de SPEC-0029: cumplidos la sesión (97 ms, objetivo < 100), `trace` (175 ms, < 250), el guard (28 ms, < 35) y el contexto siempre cargado; no cumplido `status` (106 ms, objetivo < 90). (SPEC-0029, ADR-0027, ADR-0028, ADR-0029)
+
+### Corregido
+- El README ya no atribuye al guard un coste de ~3 ms por llamada. (SPEC-0029, ADR-0027, ADR-0028, ADR-0029)
+- El guard por agente solo deniega un operador donde el shell lo interpreta: `git grep ">"` y `git log --format="%s > x"` dejan de bloquearse en los revisores, mientras `"$(id)"`, `` "`id`" `` y las redirecciones sin comillas siguen denegándose; con comillas sin cerrar vuelve a buscar la subcadena. (SPEC-0033, ADR-0030)
+- Las opciones de `gh` prohibidas en `respondedor-incidencias` (`-F`, `-f`, `-X`…) ya no afectan a `git grep -F` ni a otros programas: `deny_flags_for` las fija por programa. `respondedor-incidencias` sube a 1.1.0, y `mth update` muestra la brecha. (SPEC-0033, ADR-0030)
+
 ## [0.19.0] - 2026-11-27
 
 ### Cambiado

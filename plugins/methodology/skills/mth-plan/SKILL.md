@@ -7,6 +7,8 @@ description: Crea y acuerda con la persona el plan de ejecución de una idea ant
 
 `mth` es el comando del contexto de sesión (`$MTH`). Toda idea de tipo `feat`, `fix` o `hotfix` necesita un plan acordado con la persona **antes** de crear la rama, la spec o el código. El plan es un fichero local `.work/plans/PLAN-NNNN-<slug>.md` que nunca se commitea: los agentes trabajan contra él y no contra la memoria de la sesión. `chore` y `docs` no lo necesitan.
 
+Principios: `mth principles planificar` antes de empezar.
+
 ## Quién hace qué
 
 | Quién | Qué |

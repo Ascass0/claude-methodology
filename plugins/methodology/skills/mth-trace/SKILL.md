@@ -7,6 +7,8 @@ description: Comprueba la trazabilidad (IDs de specs y ADR definidos y únicos, 
 
 `mth` es el comando del contexto de sesión (`$MTH`). `mth trace` lista todos los hallazgos con `fichero:línea`.
 
+Principios: `mth principles documentar` antes de empezar.
+
 | Hallazgo | Corrección |
 |---|---|
 | `X definido dos veces` | Dos documentos con el mismo ID (habitual tras un merge de ramas paralelas). Renumera el más reciente con el siguiente libre y actualiza sus referencias |

@@ -267,7 +267,7 @@ def _cmd_agreed_plan(ctx: Ctx, args: argparse.Namespace) -> int:
 
 
 def _cmd_plan(args: argparse.Namespace) -> int:
-    from . import plan
+    from . import flow, plan
     ctx = _ctx("plan")
     if args.action in AGREED_ACTIONS:
         return _cmd_agreed_plan(ctx, args)
@@ -292,6 +292,8 @@ def _cmd_plan(args: argparse.Namespace) -> int:
         model = task.effective_model(models["task"])
         print(plan.next_model(models["ladder"], model) if args.retry else model)
         return 0
+    if args.action == "begin":
+        return _plan_begin(ctx, args, tasks)
     if args.wave is None or not args.manifest:
         raise MthError("plan verify necesita --wave y al menos un --manifest.")
     in_wave = {t.id: t for t in tasks if t.wave == args.wave}
@@ -302,7 +304,15 @@ def _cmd_plan(args: argparse.Namespace) -> int:
         errors += errs
         if m is not None:
             manifests.append(m)
-    result = plan.verify_wave(tasks, args.wave, manifests, ctx.git.worktree_changes())
+    differing = ctx.git.worktree_changes()
+    begin_hint = f"Regenérala con `mth plan begin {args.target} --wave {args.wave}`."
+    baseline = plan.load_baseline(plan.baseline_path(flow.plans_dir(ctx), args.target, args.wave), begin_hint)
+    if baseline is None:
+        warn(f"Sin línea base de la oleada {args.wave}: se verifica contra HEAD (`mth plan begin {args.target} --wave {args.wave}` la crea).")
+        changed = differing
+    else:
+        changed = plan.changed_since(baseline, ctx.root, differing)
+    result = plan.verify_wave(tasks, args.wave, manifests, changed)
     errors += result.errors
     for task_id, (outcome, digest) in sorted(result.outcomes.items()):
         model = overrides.get(task_id) or in_wave[task_id].effective_model(models["task"])
@@ -321,12 +331,26 @@ def _cmd_plan(args: argparse.Namespace) -> int:
     return 0
 
 
+def _plan_begin(ctx: Ctx, args: argparse.Namespace, tasks: list[plan.Task]) -> int:
+    """``mth plan begin``: record what already differs from HEAD so a wave is verified without a commit before it."""
+    from . import flow, plan
+    if args.wave is None or not any(t.wave == args.wave for t in tasks):
+        raise MthError(f"plan begin necesita --wave con una oleada del plan de {args.target}.",
+                       hint=f"Oleadas: {', '.join(str(w) for w in plan.waves(tasks))}.")
+    count = plan.save_baseline(plan.baseline_path(flow.plans_dir(ctx), args.target, args.wave),
+                               ctx.root, ctx.git.worktree_changes())
+    say(f"✓ Línea base de la oleada {args.wave} de {args.target}: {count} ficheros ya modificados")
+    return 0
+
+
 def _cmd_models(_: argparse.Namespace) -> int:
     models = _ctx("models").cfg["models"]
     print(f"Escalera de reintento: {' → '.join(models['ladder'])}")
     for role, label in (("task", "Tareas del plan sin modelo"), ("review", "Revisores"),
                         ("documenter", "Documentador")):
         print(f"{label}: {models[role]}")
+    for agent, alias in models["reviewers"].items():
+        print(f"  {agent}: {alias}")
     print("Planificador: opus (fijo)")
     return 0
 
@@ -563,8 +587,8 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--report", help="informe literal del revisor (sección HALLAZGOS y última línea 'BLOQUEANTES: <n>'); mth cuenta los bloqueantes")
     s.add_argument("--summary", default="")
 
-    s = sub.add_parser("plan", help="plan de trabajo: validar, verificar una oleada, modelo de una tarea, métricas")
-    s.add_argument("action", choices=["check", "verify", "model", "stats", *AGREED_ACTIONS])
+    s = sub.add_parser("plan", help="plan de trabajo: validar, empezar y verificar una oleada, modelo de una tarea, métricas")
+    s.add_argument("action", choices=["check", "begin", "verify", "model", "stats", *AGREED_ACTIONS])
     s.add_argument("target", nargs="?", help="ID de la spec (SPEC-NNNN); en new el slug del plan y en agree, show y done su PLAN-NNNN")
     s.add_argument("task", nargs="?", help="ID de la tarea (plan model)")
     s.add_argument("--wave", type=int, help="oleada a verificar")
@@ -575,6 +599,9 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--title", help="plan new: título del plan (por defecto, el slug)")
     s.add_argument("--abandon", action="store_true", help="plan done: marca el plan como abandonado")
     sub.add_parser("models", help="escalera de modelos y nivel de cada rol")
+    s = sub.add_parser("principles", help="las reglas de criterio de una fase del trabajo (--list: las fases)")
+    s.add_argument("phases", nargs="*", help="fases: nucleo, planificar, implementar, testear, documentar, git, revisar o cerrar")
+    s.add_argument("--list", action="store_true", dest="list_phases", help="muestra las fases con sus secciones")
 
     sub.add_parser("sync", help="integra la rama destino en la actual (merge)")
     s = sub.add_parser("integrate", help="integra la rama actual en su destino por PR")
@@ -667,6 +694,9 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_review(args)
     if c == "plan":
         return _cmd_plan(args)
+    if c == "principles":
+        from . import principles
+        return principles.main(args.phases, args.list_phases)
     if c == "models":
         return _cmd_models(args)
     if c == "status":
