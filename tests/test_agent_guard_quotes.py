@@ -18,6 +18,9 @@ REVIEWER = {"bash": {"mode": "allowlist", "allow": ["git grep", "git log", "git 
                      "deny_operators": OPERATORS, "deny_flags": ["--output", "-O"]}}
 
 
+WORKER = {"bash": {"mode": "denylist", "deny": ["git push", "git commit", "mth"], "deny_operators": OPERATORS[1:]}}
+
+
 def denied(command: str, rules: dict = REVIEWER) -> bool:
     try:
         check_bash(rules, command)
@@ -51,6 +54,16 @@ class QuotedOperatorTests(unittest.TestCase):
         # verifies: SPEC-0033/AC-02
         self.assertIsNone(denied_operator('git grep "\\$(x)" src', OPERATORS))  # \$ is a literal dollar
         self.assertEqual(denied_operator('git grep "\\a$(x)" src', OPERATORS), "$(")  # \a escapes nothing
+
+    def test_quoting_the_scanner_does_not_model_falls_back_to_the_substring_search(self):
+        # verifies: SPEC-0033/AC-02
+        # verifies: SPEC-0033/AC-05
+        # `$'\\''` is one quote for bash, so these hide an operator from a scanner that pairs the quotes by hand.
+        for command in ("echo $'\\'' $(git push --force) #'", "echo $'\\'' > f $'\\''", "echo $\"x\" $(id)",
+                        "echo \"${x:-'}\" $(id) '\"", "echo ${x:-\"} `id` \""):
+            with self.subTest(command=command):
+                self.assertIn(denied_operator(command, OPERATORS), OPERATORS)
+                self.assertTrue(denied(command, WORKER))
 
     def test_unclosed_quotes_fall_back_to_the_substring_search(self):
         # verifies: SPEC-0033/AC-03

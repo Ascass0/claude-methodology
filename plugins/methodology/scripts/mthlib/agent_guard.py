@@ -168,15 +168,19 @@ def unquoted_expansion(command: str) -> str | None:
     return None
 
 
+_UNMODELLED_QUOTING = ("$'", '$"', "${")  # ANSI-C and locale strings, parameter expansions: quotes nest differently
+
+
 def denied_operator(command: str, operators: list[str]) -> str | None:
     """The first operator the shell would interpret in ``command`` (ADR-0030).
 
     ``$`` and backtick operators count in plain text and inside double quotes, the others only in
-    plain text, and none when quoted with ``'`` or escaped. With an unclosed quote the answer falls
-    back to a substring search over the whole text (fail-safe).
+    plain text, and none when quoted with ``'`` or escaped. With an unclosed quote, or with quoting
+    the scanner does not model (``$'..'``, ``$".."``, ``${..}``), the answer falls back to a substring
+    search over the whole text (fail-safe).
     """
     chars, unclosed = _scan(command)
-    if unclosed:
+    if unclosed or any(marker in command for marker in _UNMODELLED_QUOTING):
         return next((op for op in operators if op in command), None)
     contexts = {i: context for i, _, context in chars}
     for op in operators:
