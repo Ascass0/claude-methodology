@@ -115,40 +115,83 @@ def _normalize(tok: list[str], strict: bool) -> list[str]:
     return [first.rsplit("/", 1)[-1], *tok[1:]]
 
 
+_DOUBLE_ESCAPABLE = set('$`"\\\n')  # what a backslash escapes inside double quotes
+
+
+def _scan(command: str):
+    """Yield ``(index, char, context)`` for each character of ``command`` (ADR-0030).
+
+    The context is ``plain``, ``double``, ``single`` or ``escaped``; a quote that opens or closes a
+    span and the backslash that escapes are reported as ``plain``. Returns the final state through
+    ``StopIteration.value``: ``None`` when every quote is closed, the open quote otherwise.
+    """
+    quote = None
+    i = 0
+    while i < len(command):
+        ch = command[i]
+        if quote == "'":
+            yield i, ch, "plain" if ch == "'" else "single"
+            quote = None if ch == "'" else quote
+        elif ch == "\\" and (quote is None or (quote == '"' and command[i + 1:i + 2] in _DOUBLE_ESCAPABLE)):
+            yield i, ch, "plain"
+            if i + 1 < len(command):
+                yield i + 1, command[i + 1], "escaped"
+            i += 1
+        elif quote == '"':
+            yield i, ch, "plain" if ch == '"' else "double"
+            quote = None if ch == '"' else quote
+        else:
+            yield i, ch, "plain"
+            if ch in "'\"":
+                quote = ch
+        i += 1
+    return quote
+
+
 def unquoted_expansion(command: str) -> str | None:
     """First shell expansion the tokenizer does not model, outside the quotes that disable it.
 
     ``$`` and backticks expand outside single quotes; braces, ``~`` and wildcards only outside
     any quotes. ``$MTH`` in program position must have been replaced before.
     """
-    quote = None
-    escaped = False
     previous = " "
-    for ch in command:
+    for _, ch, context in _scan(command):
         at_word_start = previous in " \t\n;|&=:("
         previous = ch
-        if escaped:
-            escaped = False
-            continue
-        if ch == "\\" and quote != "'":
-            escaped = True
-            continue
-        if quote == "'":
-            quote = None if ch == "'" else quote
-            continue
-        if quote == '"':
-            if ch == '"':
-                quote = None
-            elif ch in "$`":
-                return ch
-            continue
-        if ch in "'\"":
-            quote = ch
-        elif ch == "~":
-            if at_word_start:  # ~/x, x=~/y expand; HEAD~1 does not
-                return ch
-        elif ch in _UNQUOTED_EXPANSIONS:
+        if context in ("plain", "double") and ch in "$`":
             return ch
+        if context == "plain" and ch == "~" and at_word_start:  # ~/x, x=~/y expand; HEAD~1 does not
+            return ch
+        if context == "plain" and ch in _UNQUOTED_EXPANSIONS and ch not in "$`~":
+            return ch
+    return None
+
+
+def denied_operator(command: str, operators: list[str]) -> str | None:
+    """The first operator the shell would interpret in ``command`` (ADR-0030).
+
+    ``$`` and backtick operators count in plain text and inside double quotes, the others only in
+    plain text, and none when quoted with ``'`` or escaped. With an unclosed quote the answer falls
+    back to a substring search over the whole text (fail-safe).
+    """
+    chars = _scan(command)
+    contexts: dict[int, str] = {}
+    while True:
+        try:
+            i, _, context = next(chars)
+        except StopIteration as done:
+            unclosed = done.value
+            break
+        contexts[i] = context
+    if unclosed:
+        return next((op for op in operators if op in command), None)
+    for op in operators:
+        active = ("plain", "double") if op[:1] in ("$", "`") else ("plain",)
+        start = command.find(op)
+        while start != -1:
+            if contexts.get(start) in active:
+                return op
+            start = command.find(op, start + 1)
     return None
 
 
@@ -215,6 +258,20 @@ def _check_filter(words: list[str], deny_flags: list[str]) -> None:
             previous = a
 
 
+def _denied_flags(bash: dict, words: list[str]) -> list[str]:
+    """``deny_flags`` plus the options ``deny_flags_for`` forbids for the program of ``words`` (ADR-0030)."""
+    flags = list(bash.get("deny_flags", []))
+    per_program = bash.get("deny_flags_for", {})
+    if not isinstance(per_program, dict) or not all(
+            isinstance(k, str) and isinstance(v, list) and all(isinstance(f, str) for f in v)
+            for k, v in per_program.items()):
+        raise Denied("`deny_flags_for` debe ser una tabla de listas de textos.", category="config")
+    for prefix, extra in per_program.items():
+        if _starts(words, prefix):
+            flags += extra
+    return flags
+
+
 def _allow_segment(bash: dict, tok: list[str], after_pipe: bool) -> None:
     words = _git_safe(_normalize(tok, strict=True))
     for exact in bash.get("allow_exact", []):
@@ -222,12 +279,12 @@ def _allow_segment(bash: dict, tok: list[str], after_pipe: bool) -> None:
             return
     for prefix in bash.get("allow", []):
         if _starts(words, prefix):
-            flag = _has_flag(words[len(prefix.split()):], bash.get("deny_flags", []))
+            flag = _has_flag(words[len(prefix.split()):], _denied_flags(bash, words))
             if flag:
                 raise Denied(f"Opción no permitida en `{prefix}`: `{flag}`.")
             return
     if after_pipe and words and words[0] in bash.get("filters", []):
-        _check_filter(words, bash.get("deny_flags", []))
+        _check_filter(words, _denied_flags(bash, words))
         return
     raise Denied(f"Comando no permitido para este agente: `{' '.join(tok[:3])}`.")
 
@@ -258,10 +315,11 @@ def check_bash(rules: dict, command: str) -> None:
     mode = bash.get("mode")
     if mode not in ("allowlist", "denylist"):
         raise Denied(f"Modo de guard desconocido: {mode!r}.")
+    _denied_flags(bash, [])  # a malformed deny_flags_for rejects the guard before anything is decided
     command = _FD_DUP.sub(" ", command)
-    for op in bash.get("deny_operators", []):
-        if op in command:
-            raise Denied(f"Operador no permitido: `{op}`.")
+    op = denied_operator(command, bash.get("deny_operators", []))
+    if op:
+        raise Denied(f"Operador no permitido: `{op}`.")
     if mode == "allowlist":
         command = _MTH_VAR.sub(r"\1\2mth", command)
         found = unquoted_expansion(command)
