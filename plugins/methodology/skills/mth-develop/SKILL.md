@@ -41,7 +41,8 @@ Delegar tiene un coste de coordinación: si el trabajo es pequeño, implementa t
 
 1. **Plan:** sección `## Plan de trabajo` de la spec (formato en la skill `mth-spec`). Cada tarea tiene sus ficheros permitidos y sus criterios. Las tareas de una misma oleada no comparten ficheros y no deben dejarte ninguna decisión de diseño. Lo que dependa de otra tarea va en la oleada siguiente. `mth plan check SPEC-NNNN` sin errores antes de lanzar nada; el plan se commitea con la spec.
 2. **Modelo** de cada tarea: `mth plan model SPEC-NNNN T-NN` imprime el alias (`haiku`, `sonnet`, `opus`) que pasas como `model` a la herramienta Agent. Lo fija la columna `Modelo` del plan o, si está vacía, `models.task` (`mth models` muestra la configuración).
-3. **Encargo** a cada agente de la oleada, en paralelo y autocontenido (no ve esta conversación):
+3. **Línea base:** `mth plan begin SPEC-NNNN --wave N` antes de lanzar la oleada. Anota lo que ya difiere de `HEAD` para que `verify` atribuya a la oleada solo lo que cambia después; así no se confirma nada entre oleadas.
+   **Encargo** a cada agente de la oleada, en paralelo y autocontenido (no ve esta conversación):
 
    ```
    Encargo para <dev-agente>
@@ -62,7 +63,7 @@ Delegar tiene un coste de coordinación: si el trabajo es pequeño, implementa t
 5. **Verificación de la oleada**, con sus cambios sin confirmar: `mth plan verify SPEC-NNNN --wave N --manifest <f1> --manifest <f2> … [--model T-NN=<alias> …]`. Pasa `--model` para cada tarea que no se ejecutó con su nivel planificado (por ejemplo, un reintento): así las métricas atribuyen bien cada intento. Comprueba que cada tarea terminó, cubrió sus criterios con tests en verde, no salió de sus ficheros y que no hay cambios sin dueño ni afirmaciones falsas. Revisa además el diff real (`git diff`).
    - **No ejecutada / no completada** (agente caído, fuera de tiempo, manifiesto inválido, `blocked` o `failed`): relánzala **una sola vez**, con el modelo de `mth plan model SPEC-NNNN T-NN --retry` (un nivel más en `models.ladder`). Si vuelve a fallar, impleméntala tú o rehaz el plan (corrige la spec en un commit), y anótalo en el PR.
    - **Desvíos** (⚠): resuélvelos antes de confirmar, corrigiendo la spec si procede.
-6. **Commits temáticos** tú (skill `mth-commit`) al cerrar cada oleada; la siguiente oleada empieza con el árbol limpio. Los agentes nunca hacen commits ni tocan git.
+6. La oleada siguiente empieza con `mth plan begin` sobre el árbol sin confirmar. Los commits temáticos (skill `mth-commit`) se hacen al terminar todo el desarrollo, no por oleada. Los agentes nunca hacen commits ni tocan git.
 
 `mth plan stats` resume, por modelo, cuántos intentos terminan en `ok`. Úsalo al planificar: si un nivel falla a menudo en un tipo de tarea, súbelo en el plan; si acierta siempre, prueba uno menor.
 
@@ -71,7 +72,7 @@ Principios activos en todo momento: Design for Failure, fail-safe/fail-fast, par
 - Tests: uno por AC (con `verifies: SPEC-NNNN/AC-NN`), uno por modo de fallo, uno de regresión por bug. Ninguno más.
 - **Fallo de causa desconocida** (un test, un comando o un comportamiento falla y no sabes por qué): si el repo tiene el agente `diagnosticador`, encárgale reproducirlo. Trabaja en un worktree aislado y devuelve la causa, la evidencia, un test de regresión y el fix propuesto como diff; el fix lo aplicas tú. Los trabajadores del catálogo usan el modelo `models.task`.
 - Docs actualizadas en la misma rama.
-- Commits temáticos durante el trabajo → skill `mth-commit`.
+- Con todo desarrollado, probado y documentado, y los gates en verde: commits temáticos → skill `mth-commit`. Nunca queda en la rama un commit por tarea, por oleada ni por cada arreglo.
 
 ## 5b. Tests: triangulación y etiqueta (PRINCIPLES §6)
 

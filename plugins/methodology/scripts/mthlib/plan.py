@@ -20,6 +20,7 @@ from typing import Sequence
 
 from . import globs, lang
 from .config import DEFAULTS
+from .errors import MthError
 
 DEFAULT_LADDER: tuple[str, ...] = tuple(DEFAULTS["models"]["ladder"])
 OUTCOMES = ("ok", "not_run", "not_completed", "rejected")
@@ -405,6 +406,69 @@ def verify_wave(tasks: list[Task], wave: int, manifests: list[Manifest], changed
     claimed = {f for m in by_task.values() for f in m.files}
     errors += [f"cambio que ningún manifiesto declara: '{f}'" for f in sorted(changed - claimed)]
     return WaveResult(errors, warnings, outcomes)
+
+
+# -- wave baseline (SPEC-0030) ----------------------------------------------
+
+_AT_HEAD = "head"
+_DELETED = "deleted"
+
+
+def baseline_path(plans_dir: Path, spec_id: str, wave: int) -> Path:
+    """Where the baseline of one wave lives (local, never versioned)."""
+    return plans_dir / f".baseline-{spec_id}-w{wave}.json"
+
+
+def _state(root: Path, rel: str) -> str:
+    """Content identity of a path: a hash, or ``deleted``."""
+    path = root / rel
+    if path.is_symlink():
+        return "link:" + hashlib.sha256(str(path.readlink()).encode()).hexdigest()
+    if not path.is_file():
+        return _DELETED
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def save_baseline(path: Path, root: Path, differing: set[str]) -> int:
+    """Record the state of every file that differs from HEAD; returns how many."""
+    state = {rel: _state(root, rel) for rel in sorted(differing)}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(state, indent=1, sort_keys=True), encoding="utf-8")
+    return len(state)
+
+
+def load_baseline(path: Path, begin_hint: str) -> dict[str, str] | None:
+    """The recorded baseline, or None when the wave has none.
+
+    Raises:
+        MthError: The file exists but is not a ``{path: state}`` JSON object.
+    """
+    if not path.exists():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise MthError(f"La línea base {path.name} no es legible: {exc}.", hint=begin_hint) from exc
+    if not isinstance(data, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in data.items()):
+        raise MthError(f"La línea base {path.name} no tiene la forma esperada.", hint=begin_hint)
+    return data
+
+
+def changed_since(baseline: dict[str, str], root: Path, differing: set[str]) -> set[str]:
+    """Files whose state is not the one the baseline recorded.
+
+    Args:
+        baseline: State of each file that differed from HEAD when the wave began.
+        root: Repository root.
+        differing: Files that differ from HEAD now.
+    """
+    changed: set[str] = set()
+    for rel in differing | baseline.keys():
+        before = baseline.get(rel, _AT_HEAD)
+        now = _state(root, rel) if rel in differing else _AT_HEAD
+        if before != now:
+            changed.add(rel)
+    return changed
 
 
 # -- metrics ----------------------------------------------------------------

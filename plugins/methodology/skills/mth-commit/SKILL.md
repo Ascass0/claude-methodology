@@ -9,12 +9,16 @@ description: Hace commits temáticos con Conventional Commits validado, cuerpo y
 
 Principios: `mth principles git` antes de empezar.
 
+## Cuándo
+
+Se commitea **al terminar**, no mientras se trabaja: primero todo el cambio desarrollado, probado, documentado y con los gates en verde, y solo entonces se agrupa en commits. Un commit no es un punto de guardado. Un fallo que aparece antes de commitear se corrige en el árbol y entra en el commit de su tema; nunca genera un commit «fix» propio. Si ya commiteaste un tema y su arreglo es de ese mismo tema y no se ha subido, `git commit --amend` o `git reset --soft` y se rehace el commit.
+
 ## Agrupar
 
 1. `git status` y `git diff`: identifica los temas (una capacidad, un fix, un refactor, la documentación de una feature, sus tests).
 2. Un commit por tema, con todo lo que pertenece a ese tema (código, tests y docs juntos si forman la misma unidad). No un commit por fichero ni un volcado de todo.
 3. Cada commit deja los tests en verde.
-4. Un commit atómico (un único cambio mínimo) solo si se justifica, y la justificación va en el cuerpo.
+4. Un commit de un único cambio mínimo es la excepción y se justifica en el cuerpo. Si hay varios commits de un mismo tema, o uno por tarea u oleada, no son temáticos: fúndelos.
 
 ## Confirmar
 
