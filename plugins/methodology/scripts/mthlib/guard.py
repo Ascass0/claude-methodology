@@ -15,7 +15,6 @@ import json
 import re
 import shlex
 import sys
-from dataclasses import dataclass
 from pathlib import Path
 
 from .errors import MthError
@@ -34,6 +33,8 @@ _SPLIT = re.compile(r"\|\||&&|(?<![>&])&(?![&>])|;|\||\n")  # a lone & (backgrou
 BLOCK = 2  # Claude Code: exit code 2 blocks the tool call and shows stderr to the model.
 _MTH_SPELLINGS = ("$MTH", "${MTH}")
 _MTH_NAMES = ("mth", "mth.py")
+READ_ONLY_GIT = frozenset({"status", "log", "diff", "show", "rev-parse", "ls-files", "ls-tree", "blame", "describe",
+                           "shortlog", "grep", "cat-file", "rev-list"})  # no rule of violation() or CONFIRM judges these
 _WHOLE_TREE = {"", ".", ":/", ":/.", "*", ":/*"}  # after removing "./"
 
 # Commands each autonomy level asks the person to confirm (cumulative).
@@ -46,12 +47,13 @@ CONFIRM: dict[str, set[tuple[str, str]]] = {
 }
 
 
-@dataclass(frozen=True)
 class Context:
-    adopted: bool
-    protected: set[str]
-    current: str | None
-    autonomy: str
+    """What the guard needs to know about the repository (a plain class: ``dataclasses`` costs ~6 ms of import)."""
+
+    __slots__ = ("adopted", "protected", "current", "autonomy")
+
+    def __init__(self, adopted: bool, protected: set[str], current: str | None, autonomy: str) -> None:
+        self.adopted, self.protected, self.current, self.autonomy = adopted, protected, current, autonomy
 
 
 def _work_dir() -> str:
@@ -208,18 +210,18 @@ def violation(command: str, protected: set[str], current: str | None) -> str | N
             continue
         on_protected = current in protected
         if "--no-verify" in args or (sub == "commit" and "-n" in args):
-            return "--no-verify salta los hooks de la metodología"
+            return "--no-verify salta los hooks de la metodología: corrige lo que informa el hook y vuelve a hacer el commit con `mth commit`"
         if sub == "push":
             if any(a in ("-f", "--force", "--force-with-lease") or a.startswith("--force") or
                    a.startswith("+") for a in args):
-                return "force-push reescribe historia compartida"
+                return "force-push reescribe historia compartida: trae los cambios con `mth sync` o corrige con un commit nuevo"
             if any(a in ("-d", "--delete") or a.startswith(":") for a in args):
                 return "el borrado de ramas o tags remotos lo hace mth al integrar"
             refspecs = [a for a in args if not a.startswith("-")][1:]
             if any(r.split(":")[-1] in protected for r in refspecs) or (not refspecs and on_protected):
                 return f"no se hace push directo a {'/'.join(sorted(protected))}: usa mth integrate"
         if sub == "add" and _forces_work_dir(args):
-            return f"{_work_dir()}/ es local y no se versiona"
+            return f"{_work_dir()}/ es local y no se versiona: quita -f/--force del git add, está excluido a propósito"
         if sub == "rebase" and not ({"--abort", "--quit"} & set(args)):
             return "rebase reescribe historia: usa `mth sync` (merge)"
         if sub == "pull" and ({"--rebase", "-r"} & set(args) or any(a.startswith("--rebase=") for a in args)):
@@ -227,12 +229,34 @@ def violation(command: str, protected: set[str], current: str | None) -> str | N
         if sub in ("commit", "merge", "cherry-pick", "revert") and on_protected and "--abort" not in args:
             return f"no se trabaja directamente en {current}: crea una rama (skill mth-branch)"
         if sub == "reset" and "--hard" in args and on_protected:
-            return f"reset --hard sobre {current} no está permitido"
+            return f"reset --hard sobre {current} no está permitido: crea una rama (`mth branch`) y trabaja allí; para deshacer un cambio, un commit `revert`"
         if sub == "branch" and {"-D", "-d", "--delete"} & set(args) and protected & set(args):
             return "las ramas main y development no se borran"
         if sub == "tag" and {"-d", "--delete", "-f", "--force"} & set(args):
-            return "las etiquetas de versión son inmutables"
+            return "las etiquetas de versión son inmutables: una versión se corrige con otra nueva (`mth release`) o con un hotfix"
     return None
+
+
+def decidable_without_config(command: str) -> bool:
+    """True when no command of the call can be blocked or confirmed, so the configuration is not needed.
+
+    Fail-safe: only programs the guard does not judge and read-only git subcommands qualify; ``mth``, the
+    forges, any other git subcommand and ``--no-verify`` take the full path (SPEC-0031, ADR-0033, which
+    amends ADR-0027 decision 4).
+    """
+    for segment in _segments(command):
+        tok = _clean_tokens(segment)
+        if any(t in _MTH_SPELLINGS or t.rsplit("/", 1)[-1] in _MTH_NAMES for t in tok):
+            return False
+        prog, rest = _command_tokens(segment)
+        if prog in _FORGES:
+            return False
+        if prog == "git":
+            while rest and rest[0].startswith("-"):
+                rest = rest[2:] if rest[0] in ("-C", "-c") else rest[1:]
+            if not rest or rest[0] not in READ_ONLY_GIT or "--no-verify" in rest:
+                return False
+    return True
 
 
 def main(stdin: str) -> int:
@@ -240,6 +264,8 @@ def main(stdin: str) -> int:
         event = json.loads(stdin or "{}")
         command = event.get("tool_input", {}).get("command", "")
         if not re.search(r"\b(git|gh|glab|mth)\b", command, re.IGNORECASE):
+            return 0
+        if decidable_without_config(command):
             return 0
         ctx = _context(Path(event.get("cwd") or "."))
         if not ctx.adopted:

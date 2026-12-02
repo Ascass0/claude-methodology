@@ -92,7 +92,7 @@ def validate(message: str, cfg: Config, registry: IdRegistry) -> list[str]:
     if header.startswith("Merge "):
         return []
     if header.startswith(_REWRITE):
-        return ["los commits fixup!/squash!/amend! implican reescribir historia: no se permiten"]
+        return ["los commits fixup!/squash!/amend! implican reescribir historia: no se permiten; haz un commit nuevo con `mth commit`"]
     errors = validate_header(header)
     m = _HEADER.match(header)
     if len(lines) > 1 and lines[1]:
@@ -111,7 +111,8 @@ def validate(message: str, cfg: Config, registry: IdRegistry) -> list[str]:
             errors.append("falta el trailer 'Refs:'" + ("" if required else f" (usa 'Refs: {NO_REFS}' si no aplica)"))
     elif [r.lower() for r in raw_refs] == [NO_REFS]:
         if required:
-            errors.append(f"los commits '{ctype}' deben referenciar al menos una spec, ADR o issue")
+            errors.append(f"los commits '{ctype}' deben referenciar al menos una spec, ADR o issue "
+                          f"(añade `Refs: SPEC-NNNN`, ADR-NNNN o #N; sin spec, usa el tipo chore, docs o test con `Refs: {NO_REFS}`)")
     else:
         for token in raw_refs:
             if _ISSUE.match(token):
@@ -119,9 +120,9 @@ def validate(message: str, cfg: Config, registry: IdRegistry) -> list[str]:
             if token.lower() == NO_REFS:
                 errors.append(f"'{NO_REFS}' no se combina con otras referencias")
             elif registry.kind_of(token) is None:
-                errors.append(f"referencia con formato desconocido: '{token}'")
+                errors.append(f"referencia con formato desconocido: '{token}' (usa SPEC-NNNN, ADR-NNNN, #N, org/repo#N o {NO_REFS})")
             elif not registry.is_defined(token):
-                errors.append(f"referencia a {token}, que no está definido en el repositorio")
+                errors.append(f"referencia a {token}, que no está definido en el repositorio (créalo con `mth doc` o corrige el ID)")
     if m and m.group("bang") and "BREAKING CHANGE" not in trailers:
         errors.append("una cabecera con '!' exige el trailer 'BREAKING CHANGE: <descripción>'")
     return errors

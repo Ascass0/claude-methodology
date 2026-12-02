@@ -366,7 +366,6 @@ class Manager:
                 meta = catalog.load_meta(self.catalog, name)
                 say(f"  {name} v{meta['version']} · {meta['kind']} · modelo sugerido: {meta['model_hint']} "
                     f"→ {self.status(name)}")
-                say(f"      {meta['summary']}")
 
     def blockers(self, names: list[str]) -> list[str]:
         """Why each of ``names`` could not be installed now (empty: all can), without writing."""

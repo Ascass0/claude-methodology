@@ -24,5 +24,6 @@ def check_file(message_file: str) -> int:
         print("✗ Mensaje de commit inválido:", file=sys.stderr)
         for e in errors:
             print(f"  - {e}", file=sys.stderr)
+        print("  → Corrige el mensaje; `mth commit` lo valida antes de crear el commit.", file=sys.stderr)
         return EXIT_ERROR
     return 0

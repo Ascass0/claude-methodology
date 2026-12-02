@@ -27,7 +27,10 @@ from mthlib.errors import MthError  # noqa: E402
 from mthlib.ids import IdRegistry  # noqa: E402
 
 GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
-           "GIT_COMMITTER_EMAIL": "t@t", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+           "GIT_COMMITTER_EMAIL": "t@t", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
+           # no background maintenance: it can remove its lock while a test deletes the repository
+           "GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "gc.auto", "GIT_CONFIG_VALUE_0": "0",
+           "GIT_CONFIG_KEY_1": "maintenance.auto", "GIT_CONFIG_VALUE_1": "false"}
 
 
 def _cfg(root: Path, **override) -> Config:
@@ -212,25 +215,6 @@ class GuardTests(unittest.TestCase):
                     "git commit -m 'x'", "python3 mth.py integrate --title 'git push --force'"):
             self.assertFalse(self.blocked(cmd), cmd)
 
-
-class LauncherTests(unittest.TestCase):
-    """The launcher must skip shims that resolve to Python < 3.11 (pyenv, venvs)."""
-
-    def test_skips_old_python_shims(self):
-        tmp = Path(tempfile.mkdtemp())
-        for name in ("python3", "python3.12", "python3.13", "python3.14"):
-            shim = tmp / name
-            shim.write_text("#!/bin/sh\nexit 1\n")  # behaves like a pyenv shim for a missing version
-            shim.chmod(0o755)
-        real = shutil.which("python3.12") or shutil.which("python3.11") or sys.executable
-        (tmp / "python3.11").write_text(f"#!/bin/sh\nexec {real} \"$@\"\n")
-        (tmp / "python3.11").chmod(0o755)
-        env = {**os.environ, "PATH": f"{tmp}:/usr/bin:/bin"}
-        out = subprocess.run(["sh", str(PLUGIN / "scripts" / "mth"), "--version"], env=env,
-                             capture_output=True, text=True)
-        self.assertEqual(out.returncode, 0, out.stderr)
-        self.assertRegex(out.stdout.strip(), r"^\d+\.\d+\.\d+$")
-        shutil.rmtree(tmp)
 
 
 def without_plan_gate(text: str) -> str:

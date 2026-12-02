@@ -13,7 +13,9 @@ allow = [
 allow_exact = ["git branch --list", "git branch -a", "git branch -r", "git tag --list"]
 filters = ["grep", "head", "tail", "wc", "sort", "uniq", "cut", "jq"]
 deny_operators = [">", "$(", "`", "<("]
-deny_flags = [
-  "--output", "--ext-diff", "--textconv", "-O", "--open-files-in-pager", "--upload-pack",
-  "-X", "--method", "-f", "-F", "--field", "--raw-field", "--input", "--web",
-]
+deny_flags = ["--output", "--ext-diff", "--textconv", "-O", "--open-files-in-pager", "--upload-pack"]
+
+# Opciones de `gh` que cambian el método o envían cuerpo: solo se prohíben en `gh`, para que
+# `git grep -F` o `git log -f` sigan permitidos (ADR-0030).
+[bash.deny_flags_for]
+gh = ["-X", "--method", "-f", "-F", "--field", "--raw-field", "--input", "--web"]

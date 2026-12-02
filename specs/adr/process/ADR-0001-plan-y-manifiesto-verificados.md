@@ -1,6 +1,7 @@
 # ADR-0001 · Plan de trabajo en la spec y manifiesto JSON verificado por mth
 
 - Estado: aceptado
+- Enmendado por: [ADR-0032](ADR-0032-plan-verify-compara-con-una-linea-base.md) (decisión 3: con línea base, no con `HEAD`)
 - Fecha: 2026-11-18
 - Categoría: process
 - Formato: compacto
