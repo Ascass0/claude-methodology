@@ -10,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "plugins" / "methodology" / "scripts"
+sys.path.insert(0, str(SCRIPTS))
 MESSAGE = "chore(hook): check a message\n\nA body that explains the change.\n\nRefs: n/a\n"
 # Runs `mth check-msg FILE` in this process and reports the modules it loaded and how many times it loaded the config.
 PROBE = """
@@ -52,6 +53,37 @@ class CommitMsgCostTests(unittest.TestCase):
     def test_check_msg_loads_the_config_once(self):
         # verifies: SPEC-0029/AC-08
         self.assertEqual(self.report["loads"], 1)
+
+
+class InvalidConfigurationTests(unittest.TestCase):
+    """An invalid configuration gives the same message and exit code as before the startup work."""
+
+    CASES = {
+        "version = 1\nbogus_key = 1\n": "Clave desconocida en la configuración: 'bogus_key'",
+        "this is = not [valid\n": ".claude/methodology.toml no es TOML válido",
+    }
+
+    def run_mth(self, root: Path) -> subprocess.CompletedProcess:
+        return subprocess.run(["sh", str(SCRIPTS / "mth"), "trace"], cwd=root, capture_output=True, text=True)
+
+    def test_an_invalid_configuration_fails_with_its_message_and_exit_code_1(self):
+        # verifies: SPEC-0029/AC-13
+        # verifies: SPEC-0029/FM-07
+        from mthlib.config import parse
+        from mthlib.errors import EXIT_ERROR, MthError
+        for text, expected in self.CASES.items():
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+                (root / ".claude").mkdir()
+                (root / ".claude" / "methodology.toml").write_text(text, encoding="utf-8")
+                result = self.run_mth(root)
+                with self.assertRaises(MthError) as raised:
+                    parse(root, text)
+                self.assertEqual(result.returncode, EXIT_ERROR)
+                self.assertIn(expected, result.stdout + result.stderr)
+                self.assertIn(raised.exception.message, result.stdout + result.stderr)  # the library's own message
+                self.assertNotIn("Traceback", result.stdout + result.stderr)
 
 
 if __name__ == "__main__":
