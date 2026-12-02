@@ -80,7 +80,7 @@
 - **AC-06**: SI un `FM-NN` suelto o un `SPEC-NNNN/FM-NN` apunta a un modo que no existe, ENTONCES `mth trace` DEBE reportarlo.
 - **AC-07**: Las palabras clave EARS, los campos del ADR y la marca DEBEN salir del vocabulario de `language.docs`.
 - **AC-08**: `core.md`, `claude-block.md`, `PRINCIPLES.md` y las descripciones de skills y agentes DEBEN pesar menos que antes de esta spec.
-- **AC-09**: La reescritura DEBE conservar todas las palabras normativas de `PRINCIPLES.md` (DEBE, NO DEBE, DEBERÍA, PUEDE) y todos los puntos de las listas de reglas y de parada de `core.md`.
+- **AC-09**: La reescritura DEBE conservar todas las palabras normativas de `PRINCIPLES.md` (DEBE, NO DEBE, DEBERÍA, PUEDE) y todos los puntos de la lista de parada de `core.md`. Las reglas que `core.md` repetía de `PRINCIPLES.md` pasan a las fases de `mth principles` o a la herramienta que las impone ([SPEC-0029](SPEC-0029-rendimiento-de-arranque-y-contexto-inyectado.md) AC-16, [ADR-0029](../adr/process/ADR-0029-entrega-del-contexto-por-fase.md)).
 - **AC-10**: Los specs y ADR existentes DEBEN seguir pasando `mth trace` sin cambios.
 
 ## Notas
