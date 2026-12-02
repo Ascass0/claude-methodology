@@ -3,7 +3,7 @@
 - Estado: aprobada
 - Fecha: 2026-12-02
 - Formato: compacto
-- ADRs: —
+- ADRs: [ADR-0033](../adr/process/ADR-0033-el-guard-de-bash-decide-sin-configuracion-los-comandos-de-solo-lectura.md)
 - Sustituye a: —
 - Seguridad: entrada externa
 

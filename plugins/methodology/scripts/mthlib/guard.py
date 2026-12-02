@@ -241,7 +241,8 @@ def decidable_without_config(command: str) -> bool:
     """True when no command of the call can be blocked or confirmed, so the configuration is not needed.
 
     Fail-safe: only programs the guard does not judge and read-only git subcommands qualify; ``mth``, the
-    forges, any other git subcommand and ``--no-verify`` take the full path (SPEC-0031).
+    forges, any other git subcommand and ``--no-verify`` take the full path (SPEC-0031, ADR-0033, which
+    amends ADR-0027 decision 4).
     """
     for segment in _segments(command):
         tok = _clean_tokens(segment)

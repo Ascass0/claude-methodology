@@ -1,6 +1,7 @@
 # ADR-0027 · Python como único lenguaje y lanzador sin intérprete extra
 
 - Estado: aceptado
+- Enmendado por: [ADR-0033](ADR-0033-el-guard-de-bash-decide-sin-configuracion-los-comandos-de-solo-lectura.md) (decisión 4: el atajo de solo lectura)
 - Fecha: 2026-11-29
 - Categoría: process
 - Formato: compacto
