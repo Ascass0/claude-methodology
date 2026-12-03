@@ -146,6 +146,9 @@ class ManifestTests(ToolsCase):
         entry = tools.load_manifest()["gitleaks"]
         self.assertIn(f'VERSION: "{entry.version}"', template)
         self.assertIn(f'SHA256: "{entry.platforms["linux_x64"].sha256}"', template)
+        gitlab = (HERE.parent / "plugins/methodology/templates/workflows/secrets.gitlab-ci.yml").read_text(encoding="utf-8")
+        self.assertIn(f'GITLEAKS_VERSION: "{entry.version}"', gitlab)  # SPEC-0034/AC-12
+        self.assertIn(f'GITLEAKS_SHA256: "{entry.platforms["linux_x64"].sha256}"', gitlab)
 
 
 class ResolveTests(ToolsCase):

@@ -2,9 +2,10 @@
 # Referencia completa: README de claude-methodology.
 version = 1
 remote = "origin"
-# Forja del remoto: "github", "gitlab" o "none". Con "github", mth integrate y mth release usan gh.
-# Con "gitlab" o "none" hacen solo la parte local y terminan con la lista de pasos manuales
-# (el merge y la publicación los haces tú: mth no puede comprobar la CI). Se deduce del remoto.
+# Forja del remoto: "github", "gitlab" o "none". Con "github", mth integrate, mth release y
+# mth hotfix finish usan gh; con "gitlab", glab (instalado y autenticado). Con "none" hacen solo la parte
+# local y terminan con la lista de pasos manuales (el merge y la publicación los haces tú: mth no puede
+# comprobar la CI). Se deduce del remoto; un host autoalojado distinto se declara aquí.
 forge = "github"
 
 [commands]
@@ -125,8 +126,9 @@ mode = ""
 # Hook pre-commit que escanea lo preparado con gitleaks (falla cerrado sin la herramienta). "" = sin
 # decidir (mth update lo señala), "off" = sin hook, "on" = mth instala el hook (convivencia: hooks.pre_commit).
 hook = ""
-# Workflow de GitHub Actions (.github/workflows/secrets.yml) que escanea cada PR y cada push a main y
-# development. "" = sin decidir, "off" = sin workflow, "on" = mth escribe el workflow (solo con GitHub y ci.required).
+# CI que escanea cada PR y cada push a main y development: .github/workflows/secrets.yml con GitHub o
+# .gitlab/ci/secrets.yml con GitLab (añade tú el include: a tu .gitlab-ci.yml; mth no lo toca).
+# "" = sin decidir, "off" = sin CI, "on" = mth escribe el fichero (solo con GitHub o GitLab y ci.required).
 ci = ""
 # Hallazgos aceptados que ya estaban en el historial (mth secrets --history --accept). Rota esos secretos.
 baseline = ".gitleaks-baseline.json"
