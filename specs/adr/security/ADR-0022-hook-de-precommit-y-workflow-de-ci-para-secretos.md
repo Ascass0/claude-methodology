@@ -30,7 +30,7 @@
 - Escribir el workflow con un modelo: es un fichero determinista; lo escribe `mth` desde la plantilla.
 - Activarlos por defecto: rompe repos sin la herramienta y esconde la decisión.
 - Escanear también ficheros sin seguimiento: más lento, con falsos positivos, y lo que no se prepara no entra en el commit.
-- Otras forjas en esta iteración: `mth` solo genera CI de GitHub (ADR-0012).
+- Otras forjas en esta iteración: `mth` solo genera CI de GitHub (ADR-0012). Modificado por [ADR-0035](../process/ADR-0035-soporte-de-gitlab-con-glab.md): con `gitlab`, `mth` genera `.gitlab/ci/secrets.yml`.
 
 ## Consecuencias
 

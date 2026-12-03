@@ -107,3 +107,4 @@
 - Con una herramienta en el `PATH` de versión válida distinta de la del manifiesto, gana el `PATH`: manda quien la instaló.
 - Sin clave nueva en `methodology.toml`: la instalación es solo por orden explícita y no hay brecha nueva en `mth update`.
 - Windows y `.zip` no se pueden probar aquí con binarios reales: se cubren con archivos generados en los tests.
+- [SPEC-0034](SPEC-0034-soporte-de-gitlab-con-glab.md) amplía AC-15: la plantilla de CI de GitLab fija el mismo `gitleaks` que el manifiesto. `glab` no entra en el manifiesto.

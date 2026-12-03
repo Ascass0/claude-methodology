@@ -103,3 +103,4 @@
 - La sintaxis `git --pre-commit --staged` es la del `.pre-commit-hooks.yaml` oficial de la versión 8.30.1; la versión mínima 8.19.0 es la que sustituye `protect` por `git`.
 - Un plugin anterior rechaza las claves nuevas al cargar la configuración ([SPEC-0009](SPEC-0009-actualizacion-del-plugin-con-configuracion-mas-nueva.md), AC-01): actualiza el plugin antes de aceptar las brechas.
 - Ni el hook ni el workflow se activan en este repo: la persona decide tras publicar, con `mth update`.
+- [SPEC-0034](SPEC-0034-soporte-de-gitlab-con-glab.md) añade la CI de secretos de GitLab (`.gitlab/ci/secrets.yml`): la limitación «otras forjas» ya no aplica a GitLab.
