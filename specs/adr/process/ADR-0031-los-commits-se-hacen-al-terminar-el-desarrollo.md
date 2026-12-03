@@ -34,3 +34,5 @@
 ## Impone
 
 - [criterio] PRINCIPLES §9 recoge las reglas y la skill `mth-commit` guía la agrupación; ningún revisor ni script comprueba todavía la agrupación (trabajo de una versión posterior); [script] el formato lo valida `mth commit` y el hook `commit-msg`.
+
+Modificado por [ADR-0036](ADR-0036-gobierno-de-la-agrupacion-de-commits.md): la comprobación mecánica que aquí se aplazaba pasa a ser un aviso no bloqueante en `mth integrate` y `mth review status`.
