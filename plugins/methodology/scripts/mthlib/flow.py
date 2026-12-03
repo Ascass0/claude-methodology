@@ -381,6 +381,13 @@ def start(ctx: Ctx, kind: str, slug: str, child: bool, spec: str | None, plan: s
 
 
 # -- commit -------------------------------------------------------------------
+def show_groups(ctx: Ctx) -> None:
+    """``mth commit --groups``: propose how to group what is pending; it changes nothing (SPEC-0035)."""
+    from . import groupingio
+    for line in groupingio.show_groups(ctx.git, ctx.cfg):
+        say(line)
+
+
 def commit(ctx: Ctx, ctype: str, scope: str | None, summary: str, body: str,
            refs: list[str], breaking: str | None) -> None:
     g, cfg = ctx.git, ctx.cfg

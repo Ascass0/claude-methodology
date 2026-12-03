@@ -547,9 +547,11 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--plan", help="PLAN-NNNN acordado de la rama (obligatorio en los tipos de plans.required_for)")
 
     s = sub.add_parser("commit", help="commit con mensaje validado")
-    s.add_argument("--type", required=True, choices=commits.TYPES)
+    s.add_argument("--groups", action="store_true",
+                   help="propone cómo agrupar lo pendiente en commits (solo lee; no hace commits)")
+    s.add_argument("--type", choices=commits.TYPES)
     s.add_argument("--scope")
-    s.add_argument("--summary", required=True)
+    s.add_argument("--summary")
     s.add_argument("--body")
     s.add_argument("--body-file")
     s.add_argument("--refs", help="IDs separados por comas (o n/a)")
@@ -726,6 +728,13 @@ def _flow_command(c: str, args: argparse.Namespace) -> int:
     elif c == "branch":
         flow.start(ctx, args.kind, args.slug, args.child, args.spec, args.plan)
     elif c == "commit":
+        if args.groups:
+            if any((args.type, args.scope, args.summary, args.body, args.body_file, args.refs, args.breaking)):
+                raise MthError("--groups no se combina con las opciones de commit: solo propone, no hace commits.")
+            flow.show_groups(ctx)
+            return 0
+        if not args.type or not args.summary:
+            raise MthError("mth commit necesita --type y --summary (o --groups para ver cómo agrupar).")
         flow.commit(ctx, args.type, args.scope, args.summary, _text(args.body, args.body_file, "body"),
                     _split_refs(args.refs), args.breaking)
     elif c == "sync":
