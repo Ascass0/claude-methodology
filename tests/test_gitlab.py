@@ -309,10 +309,23 @@ class GitLabClientTests(unittest.TestCase):
 
     def test_a_wrong_number_in_the_environment_is_a_clear_error(self):
         # verifies: SPEC-0034/FM-06
-        with mock.patch.dict("os.environ", {"MTH_CI_TIMEOUT": "abc"}):
+        for bad in ("abc", "nan", "inf", "-1"):
+            with self.subTest(value=bad), mock.patch.dict("os.environ", {"MTH_CI_TIMEOUT": bad}):
+                with self.assertRaises(MthError) as ctx:
+                    forge.env_number("MTH_CI_TIMEOUT", "3600")
+                self.assertIn("MTH_CI_TIMEOUT", ctx.exception.message)
+        with mock.patch.dict("os.environ", {"MTH_CI_TIMEOUT": "0"}):
+            self.assertEqual(forge.env_number("MTH_CI_TIMEOUT", "3600"), 0)
+
+    def test_a_project_answer_that_is_not_an_object_is_a_clear_error(self):
+        # verifies: SPEC-0034/FM-06
+        client = GitLab(Path("."), GITLAB)
+        with mock.patch("mthlib.glab.run") as run:
+            run.return_value.returncode, run.return_value.stdout, run.return_value.stderr = 0, "[1]", ""
             with self.assertRaises(MthError) as ctx:
-                forge.env_number("MTH_CI_TIMEOUT", "3600")
-        self.assertIn("MTH_CI_TIMEOUT", ctx.exception.message)
+                client.merge(1, "s", "b")
+        self.assertIn("forma inesperada", ctx.exception.message)
+        self.assertEqual(run.call_count, 1)
 
     def test_a_green_pipeline_without_a_commit_is_refused(self):
         # verifies: SPEC-0034/FM-14

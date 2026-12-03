@@ -60,7 +60,7 @@ class GitLab:
         self.root = root
         self.host = forge.host_of(remote_url)
         self.project = forge.project_of(remote_url)
-        self._verified: dict[int, str | None] = {}  # MR number -> commit whose pipeline passed
+        self._verified: dict[int, str] = {}  # MR number -> commit whose pipeline passed
 
     def _target(self) -> str:
         if not forge.valid_target(self.host, self.project):
@@ -148,7 +148,7 @@ class GitLab:
                 self._pin(number, pipeline.get("sha") or mr.get("sha"))
                 return
             if status in _RED:
-                raise MthError(f"El pipeline del MR !{number} está en {status}.", hint=pipeline.get("web_url"))
+                raise MthError(f"El pipeline del MR !{number} está en {status}.", hint=redact(str(pipeline.get("web_url") or "")) or None)
             if status is None:
                 missing += 1
                 if missing >= _POLL_ATTEMPTS:
@@ -175,7 +175,9 @@ class GitLab:
         say(f"· Pipeline en verde en el MR !{number}")
 
     def _check_project(self) -> None:
-        info = self._json("GET", "") or {}
+        info = self._json("GET", "")
+        if not isinstance(info, dict):
+            raise _unexpected(info)
         missing = []
         if info.get("merge_method") != "merge":
             missing.append("Settings → Merge requests → Merge method = «Merge commit»")

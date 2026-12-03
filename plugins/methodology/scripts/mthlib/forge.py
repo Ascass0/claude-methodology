@@ -1,6 +1,7 @@
 """Hosting platform of the remote (SPEC-0016, ADR-0012): deduced from its URL, never from its credentials."""
 from __future__ import annotations
 
+import math
 import os
 import re
 from pathlib import Path
@@ -67,16 +68,20 @@ def project_of(url: str) -> str | None:
 
 
 def env_number(name: str, default: str, kind: type = float) -> float:
-    """Number of the environment variable ``name`` (``default`` when unset).
+    """Finite, non-negative number of the environment variable ``name`` (``default`` when unset).
 
     Raises:
-        MthError: The value is not a number.
+        MthError: The value is not a number, or is negative or not finite.
     """
     raw = os.environ.get(name, default)
     try:
-        return kind(raw)
-    except ValueError as exc:
-        raise MthError(f"{name} debe ser un número, no «{raw}».", hint=f"Corrige o quita la variable {name}.") from exc
+        value = kind(raw)
+        valid = math.isfinite(value) and value >= 0
+    except (ValueError, OverflowError):
+        valid = False
+    if not valid:
+        raise MthError(f"{name} debe ser un número finito y no negativo, no «{raw}».", hint=f"Corrige o quita la variable {name}.")
+    return value
 
 
 def valid_target(host: str | None, project: str | None) -> bool:
