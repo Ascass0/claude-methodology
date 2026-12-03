@@ -296,6 +296,25 @@ class GitLabClientTests(unittest.TestCase):
         self.assertIn("No se pudo comprobar", ctx.exception.message)
         self.assertEqual(run.call_count, 1)  # no POST after an error that is not a 404
 
+    def test_only_a_real_not_found_means_the_release_is_absent(self):
+        # verifies: SPEC-0034/FM-06
+        client = GitLab(Path("."), GITLAB)
+        with mock.patch("mthlib.glab.run") as run:
+            run.return_value.returncode, run.return_value.stdout, run.return_value.stderr = 1, "", "500 Internal error on v1.404.0"
+            with self.assertRaises(MthError):
+                client.release("v1.404.0", "notes")
+        self.assertEqual(run.call_count, 1)
+
+    def test_a_green_pipeline_without_a_commit_is_refused(self):
+        # verifies: SPEC-0034/FM-03
+        client = GitLab(Path("."), GITLAB)
+        with mock.patch("mthlib.glab.run") as run:
+            run.return_value.returncode, run.return_value.stderr = 0, ""
+            run.return_value.stdout = '{"head_pipeline": {"status": "success"}}'
+            with self.assertRaises(MthError) as ctx:
+                client.wait_checks(1, True)
+        self.assertIn("a qué commit", ctx.exception.message)
+
     def test_a_token_cut_by_the_truncation_is_still_redacted(self):
         # verifies: SPEC-0034/AC-14
         token = "glpat-" + "x" * 20

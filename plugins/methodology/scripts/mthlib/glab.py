@@ -15,6 +15,8 @@ from .errors import MthError
 from .log import say, warn
 from .proc import run
 
+_NOT_FOUND = re.compile(r"(?<![\w.])404 Not Found|HTTP 404\b")
+
 _POLL_SECONDS = float(os.environ.get("MTH_CI_POLL_SECONDS", "10"))
 _POLL_ATTEMPTS = int(os.environ.get("MTH_CI_POLL_ATTEMPTS", "6"))  # polls without any pipeline before it counts as absent
 _CI_TIMEOUT = float(os.environ.get("MTH_CI_TIMEOUT", "3600"))  # seconds a running pipeline may take
@@ -133,7 +135,11 @@ class GitLab:
             pipeline = mr.get("head_pipeline")
             status = (pipeline or {}).get("status")
             if status in _GREEN:
-                self._verified[number] = (pipeline or {}).get("sha") or mr.get("sha")
+                sha = (pipeline or {}).get("sha") or mr.get("sha")
+                if not sha:
+                    raise MthError(f"El pipeline del MR !{number} está en verde, pero GitLab no dice a qué commit corresponde.",
+                                   hint="Sin ese commit no se puede fijar el merge; vuelve a intentarlo.")
+                self._verified[number] = sha
                 say(f"· Pipeline en verde en el MR !{number}")
                 return
             if status in _RED:
@@ -176,7 +182,7 @@ class GitLab:
                            f"projects/{self._target()}/releases/{quote(tag, safe='')}", check=False)
         if probe.returncode == 0:
             return
-        if "404" not in probe.stderr + probe.stdout:
+        if not _NOT_FOUND.search(probe.stderr + probe.stdout):
             raise MthError("No se pudo comprobar si existe la release de GitLab.",
                            hint=redact((probe.stderr or probe.stdout).strip())[-1500:] or None)
         self._api("POST", "/releases", f"tag_name={tag}", f"name={tag}", f"description={notes or tag}")

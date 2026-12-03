@@ -13,7 +13,7 @@ FORGES = (GITHUB, GITLAB, NONE)
 _URL = re.compile(r"^[a-z][a-z0-9+.-]*://(?:[^@/]*@)?(?P<host>[^/:]+)(?::\d+)?/(?P<path>.*)$")
 _SCP = re.compile(r"^(?:[^@/:]+@)?(?P<host>[^/:@]+):(?!//)(?P<path>.*)$")
 _PROJECT = re.compile(r"[\w.-]+(?:/[\w.-]+)+")
-_HOST = re.compile(r"[a-z0-9.-]+")
+_HOST = re.compile(r"[a-z0-9][a-z0-9.-]*")
 
 
 class Forge(Protocol):
