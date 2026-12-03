@@ -1,8 +1,9 @@
 """Review records: proof that every configured reviewer approved the final HEAD.
 
 Records live in ``.git/mth/reviews.json`` (local, never committed) and are
-keyed by commit SHA, so any new commit invalidates previous approvals. The
-summary of each review is copied into the PR body for traceability.
+keyed by commit SHA. A record also keeps the fingerprint of what the branch contributed, so a clean record of another
+commit of the same branch is reused when that is still the same (ADR-0037). The summary of each review is copied into
+the PR body for traceability.
 """
 from __future__ import annotations
 
@@ -244,8 +245,10 @@ MAX_SUMMARY = 4096
 
 
 def record_report(git_dir: Path, root: Path, reviews_dir: Path, branch: str, sha: str, agent: str,
-                  report: Path, summary: str) -> dict:
+                  report: Path, summary: str, fingerprint: str | None = None) -> dict:
     """Record a review computed from the report; failures are recorded as ``failed``.
+
+    ``fingerprint`` is what the branch contributed when it was reviewed; without it the record is never reused.
 
     Returns:
         The stored entry. ``status`` is ``ok`` or ``failed``.
@@ -270,6 +273,8 @@ def record_report(git_dir: Path, root: Path, reviews_dir: Path, branch: str, sha
                               hint="Bórralo y repite las revisiones; no se ha registrado nada.") from exc
         attempt = counters[0] + 1
         entry: dict = {"summary": summary.strip()}
+        if fingerprint:
+            entry["fingerprint"] = fingerprint
         try:
             data = read_report(report)
         except ReportError as exc:
@@ -314,17 +319,62 @@ def results(git_dir: Path, branch: str, sha: str) -> dict[str, dict]:
     return _load(git_dir).get(branch, {}).get(sha, {})
 
 
+def reused_mark(entry: dict) -> str:
+    """`` (reutilizada de <sha8>)`` for a record taken from another commit, else nothing."""
+    origin = entry.get("reused_from")
+    return f" (reutilizada de {str(origin)[:8]})" if origin else ""
+
+
 def describe(entry: dict | None) -> tuple[bool, str]:
     """Approved flag and status text of a review record, for ``mth review status``."""
     if not entry:
         return False, "pendiente"
     if entry.get("status", "ok") == "failed":
         return False, f"fallida (intento {entry.get('attempts', 1)}): {entry.get('reason', '?')}"
-    return not entry["blocking"], f"{entry['blocking']} bloqueantes"
+    return not entry["blocking"], f"{entry['blocking']} bloqueantes{reused_mark(entry)}"
 
 
-def check(git_dir: Path, branch: str, sha: str, agents: list[str]) -> dict[str, dict]:
-    """Return the records when every agent approved ``sha``.
+def _reusable(entry: object, fingerprint: str) -> bool:
+    """A clean, approved record that saw exactly this fingerprint."""
+    return (isinstance(entry, dict) and entry.get("status", "ok") == "ok" and entry.get("fingerprint") == fingerprint
+            and entry.get("blocking") == 0)
+
+
+def _latest_reusable(by_sha: dict, sha: str, agent: str, fingerprint: str) -> tuple[str, dict] | None:
+    """``(commit, record)`` of the latest reusable record of ``agent`` on a commit other than ``sha``."""
+    best: tuple[str, str, dict] | None = None
+    for other, records in by_sha.items():
+        entry = records.get(agent) if other != sha else None
+        if _reusable(entry, fingerprint) and (best is None or str(entry.get("ts", "")) > best[0]):
+            best = (str(entry.get("ts", "")), other, entry)
+    return (best[1], best[2]) if best else None
+
+
+def resolve(git_dir: Path, branch: str, sha: str, agents: list[str], fingerprint: str | None = None) -> dict[str, dict]:
+    """The record that counts for each agent: the one of ``sha`` if it exists, else the latest clean one of the branch.
+
+    A record taken from another commit is a copy marked with ``reused_from``. Without a fingerprint nothing is reused.
+    """
+    by_sha = _load(git_dir).get(branch, {})
+    own = by_sha.get(sha, {})
+    found: dict[str, dict] = {}
+    for agent in agents:
+        if agent in own:
+            found[agent] = own[agent]
+            continue
+        if not fingerprint:
+            continue
+        latest = _latest_reusable(by_sha, sha, agent, fingerprint)
+        if latest:
+            found[agent] = {**latest[1], "reused_from": latest[0]}
+    return found
+
+
+def check(git_dir: Path, branch: str, sha: str, agents: list[str], fingerprint: str | None = None,
+          unavailable: str | None = None) -> dict[str, dict]:
+    """Return the records when every agent approved ``sha`` (or a commit that contributed the same).
+
+    ``unavailable`` says why no fingerprint could be computed; it is added to the hint of a missing review.
 
     Raises:
         MthError: No reviewers configured, missing reviews or blocking findings.
@@ -332,11 +382,12 @@ def check(git_dir: Path, branch: str, sha: str, agents: list[str]) -> dict[str, 
     if not agents:
         raise MthError("La revisión es obligatoria pero review.agents está vacío.",
                        hint="Declara los agentes revisores del repo en .claude/methodology.toml.")
-    found = results(git_dir, branch, sha)
+    found = resolve(git_dir, branch, sha, agents, fingerprint)
     missing = [a for a in agents if a not in found]
     if missing:
+        why = f" No se reutiliza ninguna revisión anterior: {unavailable}" if unavailable else ""
         raise MthError(f"Faltan revisiones del HEAD actual ({sha[:8]}): {', '.join(missing)}.",
-                       hint="Ejecuta la skill mth-review. Un commit nuevo invalida las revisiones previas.")
+                       hint="Ejecuta la skill mth-review. Un cambio en lo que aporta la rama invalida las revisiones previas." + why)
     failed = [a for a in agents if found[a].get("status", "ok") == "failed"]
     if failed:
         detail = "; ".join(f"{a}: {found[a].get('reason', '?')} (intento {found[a].get('attempts', 1)})" for a in failed)

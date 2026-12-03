@@ -557,6 +557,7 @@ class ReviewReportTests(RepoTestCase):
         info = mock.Mock()
         with mock.patch.object(branches, "parse", return_value=info), \
                 mock.patch.object(flow, "required_reviewers", return_value=["verificador"]), \
+                mock.patch.object(flow, "branch_fingerprint", return_value=(None, None)), \
                 mock.patch.object(cli, "_ctx") as ctx, mock.patch("builtins.print") as shown:
             ctx.return_value.git.current_branch.return_value = "feat/demo"
             ctx.return_value.git.sha.return_value = self.git("rev-parse", "HEAD").strip()
@@ -754,6 +755,7 @@ class ReviewReportTests(RepoTestCase):
         ctx.git.sha.return_value = self.git("rev-parse", "HEAD").strip()
         info = mock.Mock(is_child=False, kind="feat")
         with mock.patch.object(flow, "required_reviewers", return_value=["verificador"]), \
+                mock.patch.object(flow, "branch_fingerprint", return_value=(None, None)), \
                 self.assertRaises(MthError) as caught:
             flow._review(ctx, info, "feat/demo")
         self.assertIn("Revisión fallida", caught.exception.message)

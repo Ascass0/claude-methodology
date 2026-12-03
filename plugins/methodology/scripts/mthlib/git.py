@@ -90,6 +90,15 @@ class Git:
     def has_remote(self) -> bool:
         return self.remote in self.out("remote").split()
 
+    def raw_diff(self, base: str, timeout: float = 30) -> str:
+        """``git diff --raw`` of what ``HEAD`` contributes over ``base``: paths, modes and blobs of both sides.
+
+        Raises:
+            MthError: Git fails or does not answer within ``timeout`` seconds.
+        """
+        return run(["git", "--no-optional-locks", "diff", "--raw", "-z", "--no-abbrev", "--no-renames", "--no-ext-diff",
+                    f"{base}...HEAD"], cwd=self.root, timeout=timeout).stdout
+
     def remote_ref(self, branch: str) -> str:
         return f"refs/remotes/{self.remote}/{branch}"
 
