@@ -102,7 +102,7 @@ def _cmd_changes(args: argparse.Namespace) -> int:
 
 def _cmd_review(args: argparse.Namespace) -> int:
     from . import branches, review
-    from .flow import branch_grouping_warnings, required_reviewers
+    from .flow import branch_fingerprint, branch_grouping_warnings, required_reviewers
     ctx = _ctx("review")
     branch, sha = ctx.git.current_branch(), ctx.git.sha("HEAD")
     agents = ctx.cfg["review"]["agents"]
@@ -113,8 +113,13 @@ def _cmd_review(args: argparse.Namespace) -> int:
             if not args.report:
                 raise review.ReviewError("rejected", "Falta --report <fichero>.",
                                          hint="Guarda el informe literal del revisor en .work/tmp/ y pásalo.")
+            parsed = branches.parse(branch, ctx.cfg)
+            fingerprint, why = branch_fingerprint(ctx, parsed) if parsed else (None, None)
+            if why:
+                warn(f"No se puede calcular la huella de lo que aporta la rama: {why}. Esta revisión no se reutilizará.")
+                ctx.tracer.event("review.fingerprint_unavailable", branch=branch, sha=sha, reason=why)
             entry = review.record_report(ctx.git.git_dir(), ctx.root, ctx.root / ".work" / "reviews", branch, sha,
-                                         args.agent, Path(args.report), args.summary)
+                                         args.agent, Path(args.report), args.summary, fingerprint)
         except MthError as exc:
             ctx.tracer.event("review.not_recorded", branch=branch, sha=sha, agent=args.agent,
                              stage=getattr(exc, "stage", "unknown"), error=exc.message,
@@ -138,7 +143,10 @@ def _cmd_review(args: argparse.Namespace) -> int:
         return 0
     info = branches.parse(branch, ctx.cfg)
     needed = required_reviewers(ctx, info) if info else []
-    found = review.results(ctx.git.git_dir(), branch, sha)
+    fingerprint, why = branch_fingerprint(ctx, info) if info and needed else (None, None)
+    found = review.resolve(ctx.git.git_dir(), branch, sha, needed, fingerprint)
+    if needed and why:
+        warn(f"No se reutiliza ninguna revisión anterior: {why}")
     if not needed:
         say("No se requiere revisión para esta rama (tipo, rama hija o ningún revisor aplica).")
     for agent in needed:
