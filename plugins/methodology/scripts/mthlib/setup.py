@@ -177,7 +177,8 @@ def init(start: Path, marketplace_repo: str | None, github: bool, config_file: s
         config = (TEMPLATES / "methodology.toml").read_text(encoding="utf-8").replace('main = "main"', f'main = "{main}"')
         detected = forge.forge_of(git.remote_url())
         config = config.replace('forge = "github"', f'forge = "{detected}"')
-        if detected != forge.GITHUB or not (root / ".github" / "workflows").is_dir():
+        has_ci = {forge.GITHUB: (root / ".github" / "workflows").is_dir(), forge.GITLAB: (root / ".gitlab-ci.yml").is_file()}
+        if not has_ci.get(detected, False):
             config = config.replace("required = true", "required = false  # TODO: activar cuando el repo tenga CI")
     cfg = parse(root, config, config_file or answers_file or "plantilla")  # validate before any mutation
     check_hook_mode(git, cfg["hooks"]["commit_msg"])
@@ -475,6 +476,8 @@ def doctor(start: Path) -> int:
     if cfg.forge == forge.GITHUB:
         gh_ok = GitHub(git.root)._gh("auth", "status", check=False).returncode == 0 if _has_gh() else False
         report(gh_ok, "gh instalado y autenticado")
+    elif cfg.forge == forge.GITLAB:
+        report(_glab_ready(git), "glab instalado y autenticado")
     else:
         report(True, f"forge = {cfg.forge}: mth integrate y mth release hacen solo la parte local")
     try:
@@ -532,7 +535,7 @@ def doctor(start: Path) -> int:
     report(bool(cfg["review"]["agents"]) or not cfg["review"]["required_for"],
            "review.agents declarado (la revisión es obligatoria)", blocking=False)
     report(cfg.test_command != "", "commands.test configurado", blocking=False)
-    if cfg.forge == forge.GITHUB:
+    if forge.automated(cfg.forge):
         report(cfg["ci"]["required"], "ci.required = true", blocking=False)
     return problems
 
@@ -544,6 +547,16 @@ def agent_location(root: Path, agent: str) -> str | None:
     if (PLUGIN_AGENTS / f"{agent}.md").is_file():
         return "plugin claude-methodology"
     return None
+
+
+def _glab_ready(git: Git) -> bool:
+    """``glab`` is usable for the remote (SPEC-0034/AC-17): the same check the flows make before changing anything."""
+    from .glab import GitLab
+    try:
+        GitLab(git.root, git.remote_url() or "").ensure_ready()
+    except MthError:
+        return False
+    return True
 
 
 def _has_gh() -> bool:

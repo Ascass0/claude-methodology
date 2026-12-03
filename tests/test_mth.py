@@ -236,7 +236,7 @@ class EndToEndTests(unittest.TestCase):
         (bindir / "gh").chmod(0o755)
         self.env = {**os.environ, **GIT_ENV, "PATH": f"{bindir}:{os.environ['PATH']}",
                     "FAKE_GH_STATE": str(self.tmp / "gh.json"), "FAKE_GH_REMOTE": str(self.remote),
-                    "MTH_CI_POLL_SECONDS": "0", "MTH_CI_POLL_ATTEMPTS": "1"}
+                    "MTH_CI_POLL_SECONDS": "0", "MTH_CI_POLL_ATTEMPTS": "1", "MTH_CI_TIMEOUT": "0"}
         self.git("init", "-q", "--bare", "-b", "main", str(self.remote), cwd=self.tmp)
         self.git("clone", "-q", str(self.remote), str(self.work), cwd=self.tmp)
         set_forge_url(self, "https://github.com/acme/app.git")

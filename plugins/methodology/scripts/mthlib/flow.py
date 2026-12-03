@@ -548,7 +548,7 @@ def _apply_release(ctx: Ctx, version: str, fragments: list[changelog.Fragment]) 
 
 
 def _publish(ctx: Ctx, hub: forge.Forge, head: str, version: str, found: list[tuple[str, str]]) -> None:
-    """head → main (merge commit), tag, GitHub release, head → development, delete head."""
+    """head → main (merge commit), tag, forge release, head → development, delete head."""
     g, cfg = ctx.git, ctx.cfg
     tag = f"{cfg.tag_prefix}{version}"
     title = f"chore(release): {tag}"
@@ -565,7 +565,7 @@ def _publish(ctx: Ctx, hub: forge.Forge, head: str, version: str, found: list[tu
         g.out("tag", *sign, tag, "-m", f"{tag}\n\n{notes}", g.remote_ref(cfg.main))
         g.out("push", g.remote, tag)
         say(f"· Etiqueta {tag} creada en {cfg.main}")
-    if cfg["release"]["github_release"]:
+    if cfg["release"]["github_release"]:  # also publishes the GitLab release (ADR-0035)
         hub.release(tag, notes)
 
     # main ⊆ development: development always contains every tagged release.
@@ -743,8 +743,8 @@ def hotfix_finish(ctx: Ctx) -> None:
     if info is None or info.flow != "hotfix" or info.is_child:
         raise MthError("`mth hotfix finish` se ejecuta desde una rama hotfix de primer nivel.")
     if not forge.automated(cfg.forge):
-        raise MthError(f"`mth hotfix finish` aún no está soportado con forge = {cfg.forge}.",
-                       hint="Cierra el hotfix a mano (MR a main, etiqueta y MR de vuelta a development) o usa forge = github.")
+        raise MthError(f"`mth hotfix finish` no está soportado con forge = {cfg.forge}.",
+                       hint="Cierra el hotfix a mano (MR a main, etiqueta y MR de vuelta a development) o usa forge = github o gitlab.")
     g.require_clean()
     hub = ctx.forge_client()  # before any gate, push or commit (SPEC-0034/AC-02)
     g.fetch()

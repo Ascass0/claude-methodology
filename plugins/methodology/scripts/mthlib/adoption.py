@@ -449,12 +449,12 @@ class Capability:
 def capabilities(survey: Survey, plan: Plan) -> list[Capability]:
     """What the methodology can do in the repository once adopted with ``plan`` (ADR-0011, point 5)."""
     data, found = plan.data, survey.signals
-    github = data["forge"] == forge.GITHUB
+    github = forge.automated(data["forge"])  # gh or glab drive the forge (ADR-0035)
     local = f"forge = {data['forge']}: solo la parte local, el merge y la publicación son manuales"
     foreign_hook = found["commit_hook"] and data["hooks"]["commit_msg"] == "own"
     return [
-        Capability("mth integrate (PR con merge commit)", True, "forge = github" if github else local),
-        Capability("mth release (versión, etiqueta y CHANGELOG)", True, "forge = github" if github else local),
+        Capability("mth integrate (PR con merge commit)", True, f"forge = {data['forge']}" if github else local),
+        Capability("mth release (versión, etiqueta y CHANGELOG)", True, f"forge = {data['forge']}" if github else local),
         Capability("CI exigida para integrar", data["ci"]["required"],
                    "ci.required = true" if data["ci"]["required"] else "ci.required = false"),
         Capability("tests antes de integrar", bool(data["commands"]["test"]),
