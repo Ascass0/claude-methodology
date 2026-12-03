@@ -218,7 +218,7 @@ Además:
 - Antes, lo determinista (tests, lint, `mth trace`, escáneres): un agente no revisa lo que una herramienta comprueba. [criterio]
 - Severidad de cada hallazgo: **bloqueante** (incumple un DEBE o un criterio de aceptación, o introduce un riesgo), **importante** (incumple un DEBERÍA) o **sugerencia**. Solo los bloqueantes impiden integrar. [script]
 - Los conflictos entre revisores se resuelven con la precedencia (§0). [criterio]
-- Toda revisión se registra sobre el commit exacto; un commit posterior la invalida. [script]
+- Una revisión vale mientras lo aportado por la rama no cambie; si cambia, se repite. [script]
 
 ## 11. Autonomía
 <!-- fases: nucleo -->

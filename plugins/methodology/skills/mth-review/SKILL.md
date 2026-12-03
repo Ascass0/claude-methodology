@@ -1,6 +1,6 @@
 ---
 name: mth-review
-description: Ejecuta la revisión de la rama con los agentes revisores del repo (contexto limpio, severidades, precedencia) y la registra sobre el HEAD exacto. Úsala antes de integrar una rama feat, fix o hotfix y tras cada commit nuevo posterior a una revisión.
+description: Ejecuta la revisión de la rama con los agentes revisores del repo (contexto limpio, severidades, precedencia) y la registra sobre el HEAD. Úsala antes de integrar una rama feat, fix o hotfix y tras un cambio posterior a una revisión.
 ---
 
 # Revisión
@@ -53,7 +53,7 @@ Guarda el informe de cada revisor **tal cual lo devolvió**, sin resumir ni reto
 
 - Corrige los bloqueantes. Los importantes, salvo que contradigan una regla de mayor precedencia (seguridad > fail-safe/fail-fast > corrección > trazabilidad > parsimonia > estilo); las sugerencias, a criterio.
 - Si dos revisores se contradicen, gana la precedencia; entre revisores, el que va antes en `review.agents`. Anota la decisión en el resumen.
-- Recoge todos los hallazgos y aplícalos todos antes de commitear; lleva cada corrección al commit de su tema (skill `mth-commit`, procedimiento de agrupación) y **vuelve a revisar**: un commit nuevo invalida las revisiones anteriores.
+- Recoge todos los hallazgos y aplícalos todos antes de commitear; lleva cada corrección al commit de su tema (skill `mth-commit`, procedimiento de agrupación) y **vuelve a revisar**: un cambio en lo que aporta la rama invalida las revisiones anteriores. Un merge de `mth sync` o una enmienda de mensaje que no lo cambian no las invalidan: `mth review status` marca esas revisiones como «reutilizadas de <sha>» y no hay que repetirlas.
 
 ## Registrar
 
@@ -66,4 +66,4 @@ mth review status
 
 `mth` calcula los bloqueantes del informe. Si falta, está vacío o no se puede leer, o la cuenta no coincide con la que declara el revisor, registra la revisión como fallida y la integración sigue bloqueada.
 
-`mth integrate` exige un registro con 0 bloqueantes de cada revisor para el HEAD actual, y copia los resúmenes al PR.
+`mth integrate` exige un registro con 0 bloqueantes de cada revisor para el HEAD actual, o de otro commit de la rama que aportaba exactamente lo mismo, y copia los resúmenes al PR.
