@@ -165,13 +165,15 @@ class GitLabFlowTests(GitLabCase):
         self.assertIn("glab auth login", self.mth("hotfix", "finish", ok=False))
         self.assertEqual(self.glab()["mrs"], [])
 
-    def test_an_old_glab_is_refused(self):
+    def test_an_old_or_unreadable_glab_is_refused(self):
         # verifies: SPEC-0034/AC-02
+        # verifies: SPEC-0034/FM-13
         self.chore()
-        self.env["FAKE_GLAB_VERSION"] = "1.39.9"
-        out = self.integrate(ok=False)
-        self.assertIn("1.40.0", out)
-        self.assertEqual(self.glab()["mrs"], [])
+        for version, said in (("1.39.9", "1.40.0"), ("dev", "sin versión legible")):
+            with self.subTest(version=version):
+                self.env["FAKE_GLAB_VERSION"] = version
+                self.assertIn(said, self.integrate(ok=False))
+                self.assertEqual(self.glab()["mrs"], [])
 
     def test_the_merge_is_bound_to_the_commit_whose_pipeline_passed(self):
         # verifies: SPEC-0034/AC-08
@@ -254,7 +256,7 @@ class GitLabClientTests(unittest.TestCase):
     def test_the_remote_is_validated_and_encoded_before_any_call(self):
         # verifies: SPEC-0034/AC-03
         for url in ("https://gitlab.com/acme/ap$p.git", "https://gitlab.com/acme/../x.git", "https://gitlab.com/solo.git",
-                    "https://gitlab.com/a b/c.git", ""):
+                    "https://gitlab.com/a b/c.git", "https://-oProxy.com/acme/app.git", ""):
             with self.subTest(url=url), mock.patch("mthlib.glab.run") as run:
                 with self.assertRaises(MthError):
                     GitLab(Path("."), url).ensure_ready()
@@ -297,7 +299,7 @@ class GitLabClientTests(unittest.TestCase):
         self.assertEqual(run.call_count, 1)  # no POST after an error that is not a 404
 
     def test_only_a_real_not_found_means_the_release_is_absent(self):
-        # verifies: SPEC-0034/FM-06
+        # verifies: SPEC-0034/FM-14
         client = GitLab(Path("."), GITLAB)
         with mock.patch("mthlib.glab.run") as run:
             run.return_value.returncode, run.return_value.stdout, run.return_value.stderr = 1, "", "500 Internal error on v1.404.0"
@@ -305,8 +307,15 @@ class GitLabClientTests(unittest.TestCase):
                 client.release("v1.404.0", "notes")
         self.assertEqual(run.call_count, 1)
 
+    def test_a_wrong_number_in_the_environment_is_a_clear_error(self):
+        # verifies: SPEC-0034/FM-06
+        with mock.patch.dict("os.environ", {"MTH_CI_TIMEOUT": "abc"}):
+            with self.assertRaises(MthError) as ctx:
+                forge.env_number("MTH_CI_TIMEOUT", "3600")
+        self.assertIn("MTH_CI_TIMEOUT", ctx.exception.message)
+
     def test_a_green_pipeline_without_a_commit_is_refused(self):
-        # verifies: SPEC-0034/FM-03
+        # verifies: SPEC-0034/FM-14
         client = GitLab(Path("."), GITLAB)
         with mock.patch("mthlib.glab.run") as run:
             run.return_value.returncode, run.return_value.stderr = 0, ""
@@ -314,6 +323,7 @@ class GitLabClientTests(unittest.TestCase):
             with self.assertRaises(MthError) as ctx:
                 client.wait_checks(1, True)
         self.assertIn("a qué commit", ctx.exception.message)
+        self.assertNotIn(1, client._verified)  # nothing to bind a merge to
 
     def test_a_token_cut_by_the_truncation_is_still_redacted(self):
         # verifies: SPEC-0034/AC-14

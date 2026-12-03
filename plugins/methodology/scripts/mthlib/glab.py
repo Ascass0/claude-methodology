@@ -5,9 +5,9 @@ Every call is ``glab api`` with an argument list (no shell) against the project 
 from __future__ import annotations
 
 import json
-import os
 import re
 import time
+from pathlib import Path
 from urllib.parse import quote
 
 from . import forge
@@ -17,19 +17,23 @@ from .proc import run
 
 _NOT_FOUND = re.compile(r"(?<![\w.])404 Not Found|HTTP 404\b")
 
-_POLL_SECONDS = float(os.environ.get("MTH_CI_POLL_SECONDS", "10"))
-_POLL_ATTEMPTS = int(os.environ.get("MTH_CI_POLL_ATTEMPTS", "6"))  # polls without any pipeline before it counts as absent
-_CI_TIMEOUT = float(os.environ.get("MTH_CI_TIMEOUT", "3600"))  # seconds a running pipeline may take
-_TIMEOUT = float(os.environ.get("MTH_GLAB_TIMEOUT", "120"))
+_POLL_SECONDS = forge.env_number("MTH_CI_POLL_SECONDS", "10")
+_POLL_ATTEMPTS = int(forge.env_number("MTH_CI_POLL_ATTEMPTS", "6", int))  # polls without any pipeline before it counts as absent
+_CI_TIMEOUT = forge.env_number("MTH_CI_TIMEOUT", "3600")  # seconds a running pipeline may take
+_TIMEOUT = forge.env_number("MTH_GLAB_TIMEOUT", "120")
 MIN_VERSION = (1, 40, 0)
 _RED = {"failed", "canceled", "skipped"}
-_GREEN = {"success"}
 _TOKEN = re.compile(r"(glpat-[\w-]+|gl[a-z]{2,3}-[\w-]{12,}|(?i:bearer)\s+\S+|(?i:private-token:?)\s*\S+)")
 
 
 def redact(text: str) -> str:
     """``text`` with anything that looks like a GitLab token replaced."""
     return _TOKEN.sub("«token»", text)
+
+
+def _unexpected(value: object) -> MthError:
+    """Error for an answer of ``glab`` that does not have the expected shape."""
+    return MthError("glab devolvió una respuesta con una forma inesperada.", hint=redact(str(value))[:300])
 
 
 def _iid(item: object) -> int:
@@ -41,7 +45,7 @@ def _iid(item: object) -> int:
     try:
         return int(item["iid"])  # type: ignore[index]
     except (KeyError, TypeError, ValueError) as exc:
-        raise MthError("glab devolvió una respuesta con una forma inesperada.", hint=redact(str(item))[:300]) from exc
+        raise _unexpected(item) from exc
 
 
 class GitLab:
@@ -52,7 +56,7 @@ class GitLab:
         remote_url: URL of the integration remote; host and project come from it.
     """
 
-    def __init__(self, root, remote_url: str) -> None:
+    def __init__(self, root: Path, remote_url: str) -> None:
         self.root = root
         self.host = forge.host_of(remote_url)
         self.project = forge.project_of(remote_url)
@@ -71,11 +75,12 @@ class GitLab:
             raise MthError(f"Falló: glab {args[0]}", hint=redact((proc.stderr or proc.stdout).strip())[-1500:] or None)
         return proc
 
-    def _api(self, method: str, path: str, *fields: str):
+    def _api(self, method: str, path: str, *fields: str, check: bool = True):
+        """``glab api`` call on the project; with ``check = False`` a failing answer is returned, not raised."""
         args = ["api", "--hostname", self.host or "", "-X", method, f"projects/{self._target()}{path}"]
         for field in fields:
             args += ["-f", field]
-        return self._glab(*args)
+        return self._glab(*args, check=check)
 
     def _json(self, method: str, path: str, *fields: str):
         out = self._api(method, path, *fields).stdout
@@ -102,10 +107,15 @@ class GitLab:
                            hint="Actualiza glab (https://gitlab.com/gitlab-org/cli).")
 
     def find_mr(self, head: str, base: str) -> dict | None:
+        """The open MR ``head → base`` or ``None``.
+
+        Raises:
+            MthError: The answer of ``glab`` has an unexpected shape.
+        """
         items = self._json("GET", f"/merge_requests?source_branch={quote(head, safe='')}"
                                   f"&target_branch={quote(base, safe='')}&state=opened&per_page=1")
         if not isinstance(items, list):
-            raise MthError("glab devolvió una respuesta con una forma inesperada.", hint=redact(str(items))[:300])
+            raise _unexpected(items)
         return items[0] if items else None
 
     def ensure_pr(self, head: str, base: str, title: str, body: str) -> int:
@@ -131,19 +141,14 @@ class GitLab:
         while True:
             mr = self._json("GET", f"/merge_requests/{number}")
             if not isinstance(mr, dict):
-                raise MthError("glab devolvió una respuesta con una forma inesperada.", hint=redact(str(mr))[:300])
-            pipeline = mr.get("head_pipeline")
-            status = (pipeline or {}).get("status")
-            if status in _GREEN:
-                sha = (pipeline or {}).get("sha") or mr.get("sha")
-                if not sha:
-                    raise MthError(f"El pipeline del MR !{number} está en verde, pero GitLab no dice a qué commit corresponde.",
-                                   hint="Sin ese commit no se puede fijar el merge; vuelve a intentarlo.")
-                self._verified[number] = sha
-                say(f"· Pipeline en verde en el MR !{number}")
+                raise _unexpected(mr)
+            pipeline = mr.get("head_pipeline") or {}
+            status = pipeline.get("status")
+            if status == "success":
+                self._pin(number, pipeline.get("sha") or mr.get("sha"))
                 return
             if status in _RED:
-                raise MthError(f"El pipeline del MR !{number} está en {status}.", hint=(pipeline or {}).get("web_url"))
+                raise MthError(f"El pipeline del MR !{number} está en {status}.", hint=pipeline.get("web_url"))
             if status is None:
                 missing += 1
                 if missing >= _POLL_ATTEMPTS:
@@ -156,6 +161,18 @@ class GitLab:
             raise MthError(f"El MR !{number} no tiene pipeline y ci.required = true.",
                            hint="Configura CI en el proyecto o pon ci.required = false de forma explícita.")
         warn(f"El MR !{number} no tiene pipeline; se continúa porque ci.required = false.")
+
+    def _pin(self, number: int, sha: str | None) -> None:
+        """Remember the commit whose pipeline passed; without it the merge could not be bound to it.
+
+        Raises:
+            MthError: GitLab did not say which commit the green pipeline belongs to.
+        """
+        if not sha:
+            raise MthError(f"El pipeline del MR !{number} está en verde, pero GitLab no dice a qué commit corresponde.",
+                           hint="Sin ese commit no se puede fijar el merge; vuelve a intentarlo.")
+        self._verified[number] = sha
+        say(f"· Pipeline en verde en el MR !{number}")
 
     def _check_project(self) -> None:
         info = self._json("GET", "") or {}
@@ -178,8 +195,7 @@ class GitLab:
 
     def release(self, tag: str, notes: str) -> None:
         """Create the GitLab release of ``tag`` unless it exists (only a 404 means it does not)."""
-        probe = self._glab("api", "--hostname", self.host or "", "-X", "GET",
-                           f"projects/{self._target()}/releases/{quote(tag, safe='')}", check=False)
+        probe = self._api("GET", f"/releases/{quote(tag, safe='')}", check=False)
         if probe.returncode == 0:
             return
         if not _NOT_FOUND.search(probe.stderr + probe.stdout):

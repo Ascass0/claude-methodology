@@ -1,6 +1,7 @@
 """Hosting platform of the remote (SPEC-0016, ADR-0012): deduced from its URL, never from its credentials."""
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 from typing import Protocol
@@ -63,6 +64,19 @@ def project_of(url: str) -> str | None:
         return None
     path = m.group("path").strip("/")
     return path[:-4] if path.endswith(".git") else path
+
+
+def env_number(name: str, default: str, kind: type = float) -> float:
+    """Number of the environment variable ``name`` (``default`` when unset).
+
+    Raises:
+        MthError: The value is not a number.
+    """
+    raw = os.environ.get(name, default)
+    try:
+        return kind(raw)
+    except ValueError as exc:
+        raise MthError(f"{name} debe ser un número, no «{raw}».", hint=f"Corrige o quita la variable {name}.") from exc
 
 
 def valid_target(host: str | None, project: str | None) -> bool:
