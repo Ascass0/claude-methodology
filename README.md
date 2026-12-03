@@ -208,6 +208,7 @@ Un fork convive con la historia, los tags y los ficheros de upstream. Prepara la
 | Specs y ADR con `- Formato: compacto`: criterios en EARS, `FM-NN` únicos y referenciados, campos fijos del ADR | `mth trace` (los documentos sin la marca no se validan). Ver [ADR-0014](specs/adr/process/ADR-0014-formato-compacto-de-specs-y-adr.md) |
 | Conventional Commits + cuerpo + `Refs:` | `mth commit`, hook `commit-msg`, revalidación en `mth integrate` |
 | Commits temáticos: un tema por commit, revertible solo; aviso de spec o ADR mezclados con implementación y de correcciones sueltas | `mth commit --groups` propone los grupos (por ruta, sin interpretar el contenido); `mth integrate` y `mth review status` avisan sin bloquear. Ver [ADR-0036](specs/adr/process/ADR-0036-gobierno-de-la-agrupacion-de-commits.md) y la [guía](plugins/methodology/skills/mth-commit/agrupacion.md) |
+| Una revisión limpia se reutiliza mientras la rama aporte lo mismo (merge de `mth sync` o enmienda de mensaje); un cambio de lo aportado la invalida | `mth review record` guarda la huella del diff de la rama frente a su base; `mth integrate`, `mth hotfix finish` y `mth review status` la comparan y marcan «reutilizada de <sha>». Ver [ADR-0037](specs/adr/process/ADR-0037-reutilizacion-de-revisiones-por-huella-del-diff.md) |
 | Modelo de ramas y ramas hijas | `mth branch` (nombres validados; hijas con `--`) |
 | Hijas integradas antes que la padre | `mth integrate` |
 | Merge commit, nunca squash ni rebase | `mth integrate` / `release` + guard + ajustes de GitHub |

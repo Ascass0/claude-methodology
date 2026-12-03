@@ -14,7 +14,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from . import branches, changelog, commits, forge, globs, limits, plans, releaseplan, review, secretgate, versions, work
+from . import branches, changelog, commits, forge, globs, limits, plans, releaseplan, review, reviewscope, secretgate, versions, work
 from .config import Config
 from .errors import MthError
 from .files import atomic_write
@@ -270,6 +270,14 @@ def required_reviewers(ctx: Ctx, info: branches.BranchInfo) -> list[str]:
     return review.required(ctx.cfg["review"]["agents"], ctx.cfg["review"]["paths"], changed)
 
 
+def branch_fingerprint(ctx: Ctx, info: branches.BranchInfo) -> tuple[str | None, str | None]:
+    """``(fingerprint, None)`` of what the branch contributes, or ``(None, reason)`` when it cannot be known (ADR-0037)."""
+    try:
+        return reviewscope.fingerprint(ctx.git, ctx.git.remote_ref(branches.target_of(info, ctx.cfg))), None
+    except (MthError, OSError, ValueError) as exc:
+        return None, getattr(exc, "message", str(exc))
+
+
 def _review(ctx: Ctx, info: branches.BranchInfo, branch: str) -> dict[str, dict]:
     if info.is_child or info.kind not in ctx.cfg["review"]["required_for"]:
         return {}
@@ -279,7 +287,16 @@ def _review(ctx: Ctx, info: branches.BranchInfo, branch: str) -> dict[str, dict]
     if not agents:
         say("· Ningún revisor aplica a los ficheros cambiados")
         return {}
-    return review.check(ctx.git.git_dir(), branch, ctx.git.sha("HEAD"), agents)
+    sha = ctx.git.sha("HEAD")
+    fingerprint, why = branch_fingerprint(ctx, info)
+    if why:
+        ctx.tracer.event("review.fingerprint_unavailable", branch=branch, sha=sha, reason=why)
+    found = review.check(ctx.git.git_dir(), branch, sha, agents, fingerprint, why)
+    for agent, entry in found.items():
+        if entry.get("reused_from"):
+            say(f"· Revisión de {agent} reutilizada de {entry['reused_from'][:8]}: la rama aporta lo mismo")
+            ctx.tracer.event("review.reused", branch=branch, sha=sha, agent=agent, source=entry["reused_from"])
+    return found
 
 
 def _require_synced(ctx: Ctx, target: str) -> None:
@@ -323,7 +340,7 @@ def _pr_body(summary: str, refs: list[str], frag: changelog.Fragment | None,
     parts += ["## Verificación", f"- Tests: {tests}", "- Trazabilidad: OK"]
     if reviews:
         parts += ["", "## Revisión", "| Revisor | Bloqueantes | Resumen |", "|---|---|---|"]
-        parts += [f"| {a} | {r['blocking']} | {_cell(r['summary'])} |"
+        parts += [f"| {a} | {r['blocking']} | {_cell(r['summary'])}{review.reused_mark(r)} |"
                   for a, r in reviews.items()]
     parts += ["", "---", "_Generado por claude-methodology._"]
     return "\n".join(parts) + "\n"

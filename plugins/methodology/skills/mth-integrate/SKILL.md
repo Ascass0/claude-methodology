@@ -30,7 +30,7 @@ mth integrate --title "feat(runner): ephemeral container per task" \
 2. Valida los mensajes de todos los commits de la rama.
 3. Valida el fragmento de changelog (primer nivel).
 4. `mth trace`.
-5. Revisiones del HEAD actual sin bloqueantes (primer nivel).
+5. Revisiones sin bloqueantes del HEAD actual, o reutilizadas de otro commit que aportaba lo mismo (primer nivel).
 6. Tests (`commands.test`).
 7. Push, PR (o reutiliza el abierto), espera a la CI, merge commit con los commits y las referencias en el cuerpo, borra la rama y sincroniza el destino.
 

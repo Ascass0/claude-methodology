@@ -147,7 +147,7 @@ PRINCIPLES = {
         ("Antes, lo determinista", CRITERION),
         ("Severidad de cada hallazgo", SCRIPT),
         ("Los conflictos entre revisores se resuelven con la precedencia", CRITERION),
-        ("Toda revisión se registra sobre el commit exacto", SCRIPT),
+        ("Una revisión vale mientras lo aportado por la rama no cambie", SCRIPT),
     ],
     11: [
         ("`autonomy.level = full`", None),
