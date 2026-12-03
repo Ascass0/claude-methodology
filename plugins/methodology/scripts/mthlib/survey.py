@@ -244,7 +244,8 @@ def signals(git: Git) -> tuple[dict[str, Any], list[str]]:
                                 | ({"CHANGELOG.md"} if changelog is not None and "<!-- mth:releases -->" not in changelog else set())),
         "version_files": [{"path": p, "pattern": pattern} for p, pattern in _VERSION_FILES.items()
                           if p in names and re.search(pattern, reader.text(p), re.MULTILINE)],
-        "ci": any(f.startswith(".github/workflows/") for f in files),
+        "ci": any(f.startswith(".github/workflows/") for f in files) if forge.forge_of(git.remote_url()) != forge.GITLAB
+              else ".gitlab-ci.yml" in names,
         "tests": _tests(reader, files),
         "language": _language(reader, files),
     }
@@ -265,7 +266,6 @@ def questions(profile: str, found: dict[str, Any]) -> list[dict[str, Any]]:
     Base questions of the profile plus those triggered by a signal (SPEC-0004); then the
     resolution rules of SPEC-0015 decide which of them the person has to answer.
     """
-    github = found["forge"] == forge.GITHUB
     triggers = {
         "ramas": (None if "development" in found["branches"] or profile == "new"  # a new repo just creates it
                   else "no existe development en el remoto"),
@@ -279,8 +279,7 @@ def questions(profile: str, found: dict[str, Any]) -> list[dict[str, Any]]:
         "colision": _evidence(found, "agent_collisions"),
         "instrucciones": _evidence(found, "instructions"),
         "idioma": None if found["language"] == "es" else f"idioma detectado: {found['language']}",
-        "ci": ("no hay workflows en .github/workflows" if not found["ci"]
-               else None if github else f"forge = {found['forge']}"),
+        "ci": _ci_trigger(found),
     }
     out = []
     for qid in QUESTIONS:
@@ -340,9 +339,10 @@ def _resolve_releases(profile: str, found: dict[str, Any]) -> Resolution | None:
     tags = found["tags"]
     if found["forge"] == forge.GITHUB or not tags or not tags["prefix"] or found["release_tools"]:
         return None
+    tail = ("mth release hace la parte local; el merge y la publicación son manuales" if found["forge"] == forge.NONE
+            else "mth release publica con glab")
     return Resolution(DEDUCED, {"option": "continuar", "version_files": found["version_files"]},
-                      f"etiquetas {tags['prefix']}X.Y.Z y ninguna herramienta de publicación: se continúa la numeración "
-                      "(mth release hace la parte local; el merge y la publicación son manuales)")
+                      f"etiquetas {tags['prefix']}X.Y.Z y ninguna herramienta de publicación: se continúa la numeración ({tail})")
 
 
 def _resolve_forge(profile: str, found: dict[str, Any]) -> Resolution:
@@ -366,11 +366,22 @@ def _resolve_language(profile: str, found: dict[str, Any]) -> Resolution:
     return Resolution(DEFAULT, {"option": "es"}, "no hay texto suficiente para detectar el idioma")
 
 
+def _ci_trigger(found: dict[str, Any]) -> str | None:
+    """Why the ``ci`` question applies: the CI the methodology relies on is missing, or the forge has none (SPEC-0034/AC-16)."""
+    kind = found["forge"]
+    if kind == forge.GITHUB:
+        return None if found["ci"] else "no hay workflows en .github/workflows"
+    if kind == forge.GITLAB:
+        return None if found["ci"] else "no hay .gitlab-ci.yml"
+    return f"forge = {kind}"
+
+
 def _resolve_ci(profile: str, found: dict[str, Any]) -> Resolution | None:
     if found["forge"] == forge.GITHUB:
         return None
-    return Resolution(DEDUCED, {"option": "sin-ci"},
-                      f"forge = {found['forge']}: la CI de la metodología (GitHub Actions) no aplica")
+    why = ("no hay .gitlab-ci.yml y mth no crea CI de la metodología para GitLab" if found["forge"] == forge.GITLAB
+           else "la CI de la metodología (GitHub Actions) no aplica")
+    return Resolution(DEDUCED, {"option": "sin-ci"}, f"forge = {found['forge']}: {why}")
 
 
 def _resolve_models(profile: str, found: dict[str, Any]) -> Resolution:

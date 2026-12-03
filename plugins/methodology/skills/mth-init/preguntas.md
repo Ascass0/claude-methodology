@@ -35,14 +35,14 @@ Antes de preguntar, lee {CLAUDE.md / AGENTS.md}. Si nada contradice las reglas b
 
 **Cabecera:** Forja
 
-Siempre es `deducida` (del host del remoto): no se pregunta. Esta sección sirve para corregirla (por ejemplo, un GitHub Enterprise con otro dominio, que se detecta como `none`) y para `mth-reconfigure`.
+Siempre es `deducida` (del host del remoto): no se pregunta. Esta sección sirve para corregirla (por ejemplo, un GitHub Enterprise con otro dominio, o un GitLab autoalojado cuyo host no es `gitlab.com` ni empieza por `gitlab.`, que se detectan como `none`) y para `mth-reconfigure`.
 
-**Pregunta:** La metodología integra y publica con PR en GitHub. En otras forjas, `mth integrate` y `mth release` hacen solo la parte local (gates, changelog, rama de release) y terminan con la lista de pasos manuales, porque `mth` no puede comprobar la CI y nunca fusiona sin hacerlo. Tu remoto está en {host}. ¿Qué forja es?
+**Pregunta:** La metodología integra y publica con PR en GitHub. Con GitLab usa `glab`. Sin forja, `mth integrate` y `mth release` hacen solo la parte local (gates, changelog, rama de release) y terminan con la lista de pasos manuales, porque `mth` no puede comprobar la CI y nunca fusiona sin hacerlo. Tu remoto está en {host}. ¿Qué forja es?
 
 - **{La detectada} (Recomendado)**: la que deduce el inventario. Respuesta: `{"option": "github"}`, `{"option": "gitlab"}` o `{"option": "none"}`
 - **GitHub**: `mth` usa `gh` para PR, merges y releases. Respuesta: `{"option": "github"}`
-- **GitLab**: la parte de la forja la haces tú; `mth hotfix finish` no está soportado. Respuesta: `{"option": "gitlab"}`
-- **Ninguna**: igual que GitLab, para remotos sin forja conocida. Respuesta: `{"option": "none"}`
+- **GitLab**: `mth` usa `glab` (≥ 1.40.0, autenticado contra el host) para MR, pipelines, merges y releases; el proyecto necesita Merge method = «Merge commit» y «Pipelines must succeed». Respuesta: `{"option": "gitlab"}`
+- **Ninguna**: la parte de la forja la haces tú; `mth hotfix finish` no está soportado. Respuesta: `{"option": "none"}`
 
 Si se cambia la forja, responde también `ci`: no se recalcula solo.
 
@@ -161,7 +161,7 @@ Si algún revisor del repo solo aplica a un área (por ejemplo, `api-reviewer` a
 
 **Cabecera:** CI
 
-**Pregunta:** La metodología puede exigir la CI en verde para integrar (fail-safe: sin CI no se integra). Tu repo no tiene workflows. ¿Qué hacemos? (Con una forja distinta de GitHub se deduce `sin-ci` y solo se ofrece esa opción.)
+**Pregunta:** La metodología puede exigir la CI en verde para integrar (fail-safe: sin CI no se integra). Tu repo no tiene workflows. ¿Qué hacemos? (Con GitLab se deduce por la presencia de `.gitlab-ci.yml` y `mth` no crea CI; sin forja se deduce `sin-ci` y solo se ofrece esa opción.)
 
 - **Sin CI por ahora (Recomendado)**: `mth doctor` avisará hasta que exista. Respuesta: `{"option": "sin-ci"}`
 - **Crear un workflow básico**: escribes en la rama de adopción un workflow que ejecute `commands.test`. Respuesta: `{"option": "crear"}`
@@ -170,9 +170,9 @@ Si algún revisor del repo solo aplica a un área (por ejemplo, `api-reviewer` a
 
 **Cabecera:** Secretos
 
-**Pregunta:** Un secreto que llega al historial compartido está comprometido y no se puede deshacer. La metodología puede escanear con `gitleaks` (herramienta externa que tendrás que instalar) al integrar, antes de cada commit con un hook local y en cada PR con un workflow de GitHub Actions. Nada se activa sin tu decisión. ¿Qué activamos?
+**Pregunta:** Un secreto que llega al historial compartido está comprometido y no se puede deshacer. La metodología puede escanear con `gitleaks` (herramienta externa que tendrás que instalar) al integrar, antes de cada commit con un hook local y en cada PR con un workflow de GitHub Actions o un fichero de CI de GitLab. Nada se activa sin tu decisión. ¿Qué activamos?
 
-- **Gate, hook y CI (Recomendado)**: escanea al integrar, antes de cada commit y en cada PR (el workflow solo con GitHub y CI exigida). Respuesta: `{"option": "bloquear"}`
+- **Gate, hook y CI (Recomendado)**: escanea al integrar, antes de cada commit y en cada PR (la CI solo con GitHub o GitLab y CI exigida; en GitLab añades tú el `include` de `.gitlab/ci/secrets.yml`). Respuesta: `{"option": "bloquear"}`
 - **Solo al integrar**: `mth integrate` no sube una rama con secretos nuevos; sin hook ni workflow. Respuesta: `{"option": "integrar"}`
 - **Ninguno por ahora**: no se busca nada; `mth doctor` lo recordará. Respuesta: `{"option": "ninguno"}`
 

@@ -548,8 +548,9 @@ class RealCaseTests(unittest.TestCase):
         positions = [out.index(text) for text in ("Deducido del repo (", "Por defecto (", "Decidido (", "Capacidades")]
         self.assertEqual(positions, sorted(positions))
         self.assertIn("ramas: usar → branches.development = dev (única candidata (dev) y las 2 ramas", out)
-        self.assertIn("✓ mth integrate (PR con merge commit) — forge = gitlab: solo la parte local", out)
-        self.assertIn("✓ mth release (versión, etiqueta y CHANGELOG) — forge = gitlab: solo la parte local", out)
+        self.assertIn("✓ mth integrate (PR con merge commit) — forge = gitlab", out)  # SPEC-0034: glab drives it
+        self.assertIn("✓ mth release (versión, etiqueta y CHANGELOG) — forge = gitlab", out)
+        self.assertNotIn("solo la parte local", out)
         self.assertIn("forja: gitlab → forge = gitlab (el host del remoto es gitlab.com", out)
         self.assertIn("✓ tests antes de integrar — commands.test = make test", out)
         self.assertIn("✓ validación de mensajes de commit — hooks.commit_msg = chain", out)

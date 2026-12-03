@@ -115,3 +115,5 @@ La tabla del ADR de adopción tiene una columna **Resultado** (`deducida`, `por_
 ## Notas
 
 Modifica la entrevista de [SPEC-0004](SPEC-0004-adopcion-guiada.md): «solo las preguntas que el inventario pide» pasa a «solo las que son `decision`», y la opción `commits: sustituir` ya no existe.
+
+[SPEC-0034](SPEC-0034-soporte-de-gitlab-con-glab.md) modifica AC-04, AC-08 y AC-11 para `gitlab`: `integrate` y `release` ya no son «solo la parte local» y `ci` se deduce por `.gitlab-ci.yml`; con `none` siguen igual.

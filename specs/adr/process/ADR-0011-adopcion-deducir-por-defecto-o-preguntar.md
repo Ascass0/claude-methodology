@@ -35,7 +35,7 @@
 5. `mth init --answers` DEBE generar un plan determinista con cuatro bloques (deducido con evidencia, por defecto, decidido, capacidades activas y desactivadas con motivo). `--plan` lo muestra sin escribir; la skill lo presenta y solo ejecuta tras la confirmación. Un valor deducido o por defecto se corrige con una respuesta explícita.
 6. El ADR de adopción del destino DEBE listar cada pregunta con su resultado; una pregunta que siempre se responde con la recomendada debe pasar a deducirse.
 
-Modifica ADR-0003 (puntos 2 y 3): los textos siguen fijos, pero ya no se hacen todas las preguntas de la base del perfil. `mth reconfigure` ([ADR-0007](ADR-0007-reestructuracion-reutilizando-la-entrevista-de-adopcion.md)) sigue mostrando todas con su valor actual. Detalle en [SPEC-0015](../../features/SPEC-0015-adopcion-deducir-por-defecto-o-preguntar.md).
+Modificado por [ADR-0035](ADR-0035-soporte-de-gitlab-con-glab.md) (punto 2, «CI y publicación»): con `gitlab`, `integrate` y `release` usan `glab`. Modifica ADR-0003 (puntos 2 y 3): los textos siguen fijos, pero ya no se hacen todas las preguntas de la base del perfil. `mth reconfigure` ([ADR-0007](ADR-0007-reestructuracion-reutilizando-la-entrevista-de-adopcion.md)) sigue mostrando todas con su valor actual. Detalle en [SPEC-0015](../../features/SPEC-0015-adopcion-deducir-por-defecto-o-preguntar.md).
 
 ## Rechazado
 

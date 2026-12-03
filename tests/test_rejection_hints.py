@@ -182,7 +182,7 @@ class FlowHintTests(unittest.TestCase):
         with self.assertRaises(MthError) as several:
             flow.release(two)
         self.assertIn("mth release", several.exception.hint)
-        none = SimpleNamespace(cfg=self.cfg, git=self.git(), path=lambda name: self.tmp / name)
+        none = SimpleNamespace(cfg=self.cfg, git=self.git(), path=lambda name: self.tmp / name, ready_forge=lambda: None)
         with mock.patch.object(flow, "_decide_release", return_value=SimpleNamespace(decision=releaseplan.SKIP)):
             with self.assertRaises(MthError) as nothing:
                 flow.release(none)

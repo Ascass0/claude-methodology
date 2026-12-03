@@ -11,7 +11,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from . import __version__, adoption, agent_guard, agents, commits, config, lang, setup, update
+from . import __version__, adoption, agent_guard, agents, commits, config, lang, secretci, setup, update
 from .config import CONFIG_PATH, load, parse
 from .errors import MthError
 from .files import atomic_write
@@ -263,6 +263,7 @@ def _owned_paths(repo: update.Repo) -> list[str]:
     root, cfg = repo.git.root, repo.cfg
     candidates = [CONFIG_PATH, Path(cfg["paths"]["claude_md"]), agents.SHIM, agents.SETTINGS, agents.GITIGNORE,
                   Path(cfg["paths"]["adr"]) / setup.ADR_SUBDIR,
+                  *([secretci.WORKFLOWS[cfg.forge]] if cfg.forge in secretci.SUPPORTED else []),
                   *(f for name in agents.catalog_names(root) for f in _agent_files(name))]
     return [p.as_posix() for p in candidates if (root / p).exists()]
 

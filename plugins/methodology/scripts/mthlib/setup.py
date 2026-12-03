@@ -33,8 +33,8 @@ PLUGIN = "methodology"
 
 
 def secrets_workflow_applies(cfg: Config) -> bool:
-    """The secrets workflow is written only with ``secrets.ci = "on"``, GitHub and a required CI (SPEC-0024)."""
-    return cfg["secrets"]["ci"] == "on" and cfg.forge == forge.GITHUB and cfg["ci"]["required"]
+    """The secrets CI is written only with ``secrets.ci = "on"``, GitHub or GitLab and a required CI (SPEC-0024, SPEC-0034)."""
+    return cfg["secrets"]["ci"] == "on" and cfg.forge in secretci.SUPPORTED and cfg["ci"]["required"]
 
 
 def sync_secrets_workflow(root: Path, cfg: Config) -> str | None:
@@ -43,7 +43,12 @@ def sync_secrets_workflow(root: Path, cfg: Config) -> str | None:
     Raises:
         MthError: ``secrets.baseline`` has characters that are unsafe inside the workflow.
     """
-    return secretci.install(root, cfg["secrets"]["baseline"]) if secrets_workflow_applies(cfg) else None
+    if not secrets_workflow_applies(cfg):
+        return None
+    previous = secretci.install(root, cfg["secrets"]["baseline"], cfg.forge)
+    if cfg.forge == forge.GITLAB and secretci.gitlab_include_missing(root):  # SPEC-0034/AC-13: never edited by mth
+        warn(f"Añade a tu .gitlab-ci.yml:  include: {{ local: \"{secretci.GITLAB_INCLUDE}\" }}")
+    return previous
 
 
 # -- scaffolding ----------------------------------------------------------------
@@ -177,14 +182,15 @@ def init(start: Path, marketplace_repo: str | None, github: bool, config_file: s
         config = (TEMPLATES / "methodology.toml").read_text(encoding="utf-8").replace('main = "main"', f'main = "{main}"')
         detected = forge.forge_of(git.remote_url())
         config = config.replace('forge = "github"', f'forge = "{detected}"')
-        if detected != forge.GITHUB or not (root / ".github" / "workflows").is_dir():
+        has_ci = {forge.GITHUB: (root / ".github" / "workflows").is_dir(), forge.GITLAB: (root / ".gitlab-ci.yml").is_file()}
+        if not has_ci.get(detected, False):
             config = config.replace("required = true", "required = false  # TODO: activar cuando el repo tenga CI")
     cfg = parse(root, config, config_file or answers_file or "plantilla")  # validate before any mutation
     check_hook_mode(git, cfg["hooks"]["commit_msg"])
     if cfg["secrets"]["hook"] == "on":
         check_hook_mode(git, cfg["hooks"]["pre_commit"], PRE_COMMIT)
     if secrets_workflow_applies(cfg):
-        secretci.render(cfg["secrets"]["baseline"])  # fail before any mutation on an unsafe baseline
+        secretci.render(cfg["secrets"]["baseline"], cfg.forge)  # fail before any mutation on an unsafe baseline
     chosen = plan.catalog if plan is not None else []
     blockers = agents.Manager(cfg).blockers(chosen)  # SPEC-0012: before any mutation
     if blockers:
@@ -298,7 +304,7 @@ def reconfigure(start: Path, answers_file: str, only: str | None = None) -> None
     if new_cfg["secrets"]["hook"] == "on":
         check_hook_mode(git, new_cfg["hooks"]["pre_commit"], PRE_COMMIT)
     if secrets_workflow_applies(new_cfg):
-        secretci.render(new_cfg["secrets"]["baseline"])
+        secretci.render(new_cfg["secrets"]["baseline"], new_cfg.forge)
     if new_cfg["hooks"]["commit_msg"] == "chain" and not _chainable(git):
         raise MthError("hooks.commit_msg = chain necesita un hook commit-msg ajeno que encadenar, y no hay ninguno.",
                        hint="Conserva el modo actual: encadenar sin hook rechazaría todos los commits.")
@@ -407,12 +413,15 @@ def _doctor_secrets_pieces(git: Git, cfg: Config, report) -> None:
             state = f"ilegible ({exc})"
         report(state == "current", f"Hook pre-commit de secretos: {state}", blocking=False)
     if cfg["secrets"]["ci"] == "":
-        if cfg.forge == forge.GITHUB and cfg["ci"]["required"]:
+        if cfg.forge in secretci.SUPPORTED and cfg["ci"]["required"]:
             report(False, "secrets.ci sin decidir: la CI no escanea secretos en cada PR (mth update --plan)",
                    blocking=False)
     elif cfg["secrets"]["ci"] == "on" and secrets_workflow_applies(cfg):
-        state = secretci.state(git.root, cfg["secrets"]["baseline"])
+        state = secretci.state(git.root, cfg["secrets"]["baseline"], cfg.forge)
         report(state == "current", f"Workflow de secretos: {state}", blocking=False)
+        if cfg.forge == forge.GITLAB:
+            report(not secretci.gitlab_include_missing(git.root),
+                   f".gitlab-ci.yml incluye {secretci.GITLAB_INCLUDE}", blocking=False)
 
 
 def _doctor_packs(report) -> None:
@@ -475,6 +484,8 @@ def doctor(start: Path) -> int:
     if cfg.forge == forge.GITHUB:
         gh_ok = GitHub(git.root)._gh("auth", "status", check=False).returncode == 0 if _has_gh() else False
         report(gh_ok, "gh instalado y autenticado")
+    elif cfg.forge == forge.GITLAB:
+        report(_glab_ready(git), "glab instalado y autenticado")
     else:
         report(True, f"forge = {cfg.forge}: mth integrate y mth release hacen solo la parte local")
     try:
@@ -532,7 +543,7 @@ def doctor(start: Path) -> int:
     report(bool(cfg["review"]["agents"]) or not cfg["review"]["required_for"],
            "review.agents declarado (la revisión es obligatoria)", blocking=False)
     report(cfg.test_command != "", "commands.test configurado", blocking=False)
-    if cfg.forge == forge.GITHUB:
+    if forge.automated(cfg.forge):
         report(cfg["ci"]["required"], "ci.required = true", blocking=False)
     return problems
 
@@ -544,6 +555,16 @@ def agent_location(root: Path, agent: str) -> str | None:
     if (PLUGIN_AGENTS / f"{agent}.md").is_file():
         return "plugin claude-methodology"
     return None
+
+
+def _glab_ready(git: Git) -> bool:
+    """``glab`` is usable for the remote (SPEC-0034/AC-17): the same check the flows make before changing anything."""
+    from .glab import GitLab
+    try:
+        GitLab(git.root, git.remote_url() or "").ensure_ready()
+    except MthError:
+        return False
+    return True
 
 
 def _has_gh() -> bool:

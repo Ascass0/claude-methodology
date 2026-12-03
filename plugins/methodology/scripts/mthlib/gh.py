@@ -8,13 +8,14 @@ import tempfile
 import time
 from pathlib import Path
 
+from . import forge
 from .errors import MthError
 from .log import say, warn
 from .proc import run
 
 # Checks can take a few seconds to register after a push (race window).
-_POLL_SECONDS = float(os.environ.get("MTH_CI_POLL_SECONDS", "10"))
-_POLL_ATTEMPTS = int(os.environ.get("MTH_CI_POLL_ATTEMPTS", "6"))
+_POLL_SECONDS = forge.env_number("MTH_CI_POLL_SECONDS", "10")
+_POLL_ATTEMPTS = int(forge.env_number("MTH_CI_POLL_ATTEMPTS", "6", int))
 _NO_CHECKS = "no checks reported"
 
 
