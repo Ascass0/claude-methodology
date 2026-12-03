@@ -102,7 +102,7 @@ def _cmd_changes(args: argparse.Namespace) -> int:
 
 def _cmd_review(args: argparse.Namespace) -> int:
     from . import branches, review
-    from .flow import required_reviewers
+    from .flow import branch_grouping_warnings, required_reviewers
     ctx = _ctx("review")
     branch, sha = ctx.git.current_branch(), ctx.git.sha("HEAD")
     agents = ctx.cfg["review"]["agents"]
@@ -148,6 +148,8 @@ def _cmd_review(args: argparse.Namespace) -> int:
     skipped = [a for a in agents if a not in needed]
     if needed and skipped:
         say(f"No aplican a estos cambios: {', '.join(skipped)}")
+    for line in branch_grouping_warnings(ctx, info) if info else []:  # SPEC-0035/AC-11
+        warn(line)
     return 0
 
 

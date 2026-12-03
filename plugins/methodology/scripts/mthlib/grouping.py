@@ -1,4 +1,4 @@
-"""How to group pending changes into commits (ADR-0036, SPEC-0035).
+"""How to group pending changes into commits, and warnings about commits already made (ADR-0036, SPEC-0035).
 
 Only objective signals are used: paths, file kinds, added and removed lines, names, ``verifies:`` labels and the
 history of the branch. Nothing here reads the meaning of a change: telling a refactor from a new behaviour is the
@@ -20,7 +20,9 @@ COMPANIONS = (TESTS, DOCS, CHANGELOG)
 CATALOG_GLOBS = ["**/catalog/**", ".claude/agents/**", "**/templates/**"]
 TOOLS_GLOBS = ["**/tools/**", ".github/**", ".gitlab/**", ".gitlab-ci.yml", "Makefile"]
 
+SMALL_FILES, SMALL_LINES = 3, 40  # signal B: a commit this small that only touches known files is probably a fixup
 _VERIFIES = re.compile(r"verifies:\s*([A-Z][A-Z0-9]*-\d+)/(?:AC|FM)-\d+", re.IGNORECASE)
+_RELEASE = re.compile(r"^chore\(release\)")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _SHORT = 8
 
@@ -35,6 +37,13 @@ class FileChange:
     @property
     def lines(self) -> int:
         return self.added + self.removed
+
+
+@dataclass(frozen=True)
+class CommitInfo:
+    sha: str
+    header: str
+    files: tuple[FileChange, ...]
 
 
 @dataclass
@@ -140,4 +149,42 @@ def render(proposal: Proposal) -> list[str]:
         out.extend(f"  {clean(r)}" for r in proposal.relations)
     out.append(f"Commits sugeridos: {len(proposal.groups)}")
     out.append("«código» puede mezclar refactor y comportamiento: si es así, sepáralos (la herramienta no lo distingue).")
+    return out
+
+
+# -- warnings about commits already made (pure) ---------------------------------
+def _is_release(commit: CommitInfo) -> bool:
+    return bool(_RELEASE.match(commit.header))
+
+
+def _mixed_spec_impl(commit: CommitInfo, categories: set[str]) -> str | None:
+    """Signal A: spec or ADR changes in the same commit as code, tools or catalog templates."""
+    if SPEC_ADR not in categories or not categories & set(IMPLEMENTATION):
+        return None
+    mixed = ", ".join(sorted(categories & set(IMPLEMENTATION)))
+    return (f"El commit {commit.sha[:_SHORT]} ({clean(commit.header)}) mezcla spec o ADR con implementación ({mixed}): "
+            "van en commits aparte.")
+
+
+def _probable_fixup(commit: CommitInfo, earlier: list[CommitInfo], categories: set[str]) -> str | None:
+    """Signal B: a small commit that only touches files an earlier commit of the branch already changed."""
+    paths = {f.path for f in commit.files}
+    if len(paths) > SMALL_FILES or sum(f.lines for f in commit.files) > SMALL_LINES or categories == {CHANGELOG}:
+        return None
+    before = [e for e in earlier if paths & {f.path for f in e.files}]
+    if not before or not paths <= {f.path for e in earlier for f in e.files}:
+        return None
+    origin = before[-1]
+    return (f"El commit {commit.sha[:_SHORT]} ({clean(commit.header)}) puede ser una corrección del commit "
+            f"{origin.sha[:_SHORT]} ({clean(origin.header)}): considera integrarlo en su tema original.")
+
+
+def commit_warnings(commits: list[CommitInfo], cfg: Config) -> list[str]:
+    """Heuristic warnings, never errors: signal A (spec/ADR mixed with implementation) and signal B (probable fixup)."""
+    out, earlier = [], []
+    for position, commit in enumerate(c for c in commits if not _is_release(c) and c.files):
+        categories = {categorize(f.path, cfg) for f in commit.files}
+        found = (_mixed_spec_impl(commit, categories), _probable_fixup(commit, earlier, categories) if position else None)
+        out.extend(message for message in found if message)
+        earlier.append(commit)
     return out

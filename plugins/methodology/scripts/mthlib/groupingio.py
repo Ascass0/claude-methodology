@@ -10,7 +10,7 @@ from pathlib import Path
 from . import grouping
 from .config import Config
 from .git import Git
-from .grouping import FileChange
+from .grouping import CommitInfo, FileChange
 from .proc import run
 
 GIT_TIMEOUT = 30  # seconds
@@ -90,3 +90,12 @@ def show_groups(git: Git, cfg: Config) -> list[str]:
     texts = {c.path: _head_of(git.root / c.path) for c in changes
              if grouping.categorize(c.path, cfg) == grouping.TESTS and not c.binary}
     return grouping.render(grouping.propose(changes, cfg, texts))
+
+
+def commit_infos(git: Git, found: list[tuple[str, str]]) -> list[CommitInfo]:
+    """Files and line counts of the ``(sha, message)`` commits, oldest first as given."""
+    infos = []
+    for sha, message in found:
+        raw = _git(git, "show", "--numstat", "-z", "-M", "--format=", sha)
+        infos.append(CommitInfo(sha, message.splitlines()[0] if message else "", tuple(parse_numstat(raw))))
+    return infos
