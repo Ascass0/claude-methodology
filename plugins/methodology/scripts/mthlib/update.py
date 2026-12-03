@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from . import __version__, agents, catalog, compact, forge, secretci, setup, smoke
+from . import __version__, agents, catalog, compact, secretci, setup, smoke
 from .config import CONFIG_PATH, Config, load
 from .errors import MthError
 from .git import Git
@@ -127,7 +127,7 @@ def _secrets_hook(repo: Repo) -> str | None:  # SPEC-0024/AC-12
 
 def _secrets_ci(repo: Repo) -> str | None:  # SPEC-0024/AC-12
     undecided = repo.cfg["secrets"]["ci"] == ""
-    if undecided and repo.cfg.forge == forge.GITHUB and repo.cfg["ci"]["required"]:
+    if undecided and repo.cfg.forge in secretci.SUPPORTED and repo.cfg["ci"]["required"]:
         return "secrets.ci sin decidir: la CI no escanea secretos en cada PR"
     return None
 
@@ -135,7 +135,7 @@ def _secrets_ci(repo: Repo) -> str | None:  # SPEC-0024/AC-12
 def _secrets_workflow(repo: Repo) -> str | None:  # SPEC-0024/AC-13
     if not setup.secrets_workflow_applies(repo.cfg):
         return None
-    state = secretci.state(repo.git.root, repo.cfg["secrets"]["baseline"])
+    state = secretci.state(repo.git.root, repo.cfg["secrets"]["baseline"], repo.cfg.forge)
     return f"workflow de secretos {state}" if state in ("stale", "absent") else None
 
 

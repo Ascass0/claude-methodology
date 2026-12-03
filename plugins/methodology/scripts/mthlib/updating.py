@@ -262,7 +262,8 @@ def _owned_paths(repo: update.Repo) -> list[str]:
     """Only what ``mth update`` writes: a resumed run must not commit anything else in the tree."""
     root, cfg = repo.git.root, repo.cfg
     candidates = [CONFIG_PATH, Path(cfg["paths"]["claude_md"]), agents.SHIM, agents.SETTINGS, agents.GITIGNORE,
-                  Path(cfg["paths"]["adr"]) / setup.ADR_SUBDIR, secretci.WORKFLOW,
+                  Path(cfg["paths"]["adr"]) / setup.ADR_SUBDIR,
+                  *([secretci.WORKFLOWS[cfg.forge]] if cfg.forge in secretci.SUPPORTED else []),
                   *(f for name in agents.catalog_names(root) for f in _agent_files(name))]
     return [p.as_posix() for p in candidates if (root / p).exists()]
 
