@@ -383,6 +383,39 @@ def start(ctx: Ctx, kind: str, slug: str, child: bool, spec: str | None, plan: s
 
 
 # -- commit -------------------------------------------------------------------
+def show_groups(ctx: Ctx) -> None:
+    """``mth commit --groups``: propose how to group what is pending; it changes nothing (SPEC-0035)."""
+    from . import groupingio
+    for line in groupingio.show_groups(ctx.git, ctx.cfg):
+        say(line)
+
+
+def _warnings_failed(exc: Exception) -> list[str]:
+    return [f"No se pudieron calcular los avisos de agrupación: {getattr(exc, 'message', exc)}"]
+
+
+def grouping_warnings(ctx: Ctx, found: list[tuple[str, str]]) -> list[str]:
+    """Heuristic warnings about the grouping of the branch commits ``found``. They never fail: a problem becomes a warning (SPEC-0035/AC-10)."""
+    from . import grouping, groupingio
+    try:
+        return grouping.commit_warnings(groupingio.commit_infos(ctx.git, found), ctx.cfg)
+    except (MthError, OSError, ValueError) as exc:
+        return _warnings_failed(exc)
+
+
+def branch_grouping_warnings(ctx: Ctx, info: branches.BranchInfo) -> list[str]:
+    """The same warnings for the commits of the current branch not yet in its target (``mth review status``)."""
+    g = ctx.git
+    ref = g.remote_ref(branches.target_of(info, ctx.cfg))
+    if not g.ok("rev-parse", "--verify", "--quiet", ref):
+        return []
+    try:
+        found = ctx.own_commits(f"{ref}..HEAD")
+    except MthError as exc:
+        return _warnings_failed(exc)
+    return grouping_warnings(ctx, found)
+
+
 def commit(ctx: Ctx, ctype: str, scope: str | None, summary: str, body: str,
            refs: list[str], breaking: str | None) -> None:
     g, cfg = ctx.git, ctx.cfg
@@ -465,6 +498,8 @@ def integrate(ctx: Ctx, title: str, summary: str) -> None:
         _require_no_children(ctx, branch)
     _gate_plan(ctx, info)
     found = _gate_commits(ctx, f"{g.remote_ref(target)}..HEAD")
+    for line in grouping_warnings(ctx, found):  # SPEC-0035: evidence for the reviewers, never a gate
+        warn(line)
     frag = _fragment(ctx, info)
     _gate_trace(ctx)
     _gate_secrets(ctx, f"{g.remote_ref(target)}..HEAD")
