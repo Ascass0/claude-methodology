@@ -3,7 +3,7 @@
 - Estado: implementada
 - Fecha: 2026-12-03
 - Formato: compacto
-- ADRs: [ADR-0035](../adr/process/ADR-0035-soporte-de-gitlab-con-glab.md), [ADR-0012](../adr/process/ADR-0012-forja-configurable.md), [ADR-0022](../adr/security/ADR-0022-hook-de-precommit-y-workflow-de-ci-para-secretos.md)
+- ADRs: [ADR-0035](../adr/process/ADR-0035-soporte-de-gitlab-con-glab.md), [ADR-0011](../adr/process/ADR-0011-adopcion-deducir-por-defecto-o-preguntar.md), [ADR-0012](../adr/process/ADR-0012-forja-configurable.md), [ADR-0022](../adr/security/ADR-0022-hook-de-precommit-y-workflow-de-ci-para-secretos.md)
 - Sustituye a: —
 - Seguridad: entrada externa, autenticación
 
