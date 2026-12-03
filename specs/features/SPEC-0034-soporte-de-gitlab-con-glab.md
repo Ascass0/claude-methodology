@@ -74,6 +74,8 @@
 | FM-10 | `.gitlab/ci/secrets.yml` ajeno | No se sobrescribe; se avisa | AC-12 |
 | FM-11 | `.gitlab-ci.yml` sin el `include:` | Aviso en `init`, `update` y `doctor`; nunca se edita | AC-13 |
 | FM-12 | `hotfix finish` con `forge = none` | Error antes de modificar nada | AC-11 |
+| FM-13 | `glab` anterior a 1.40.0 o con versión ilegible | Error con la versión mínima; no se hace nada | AC-02 |
+| FM-14 | Pipeline en verde sin el commit al que pertenece, o un error de `glab` que no es un 404 al buscar la release | No se fusiona ni se crea la release; error | AC-08, AC-10 |
 
 ## Criterios de aceptación
 
