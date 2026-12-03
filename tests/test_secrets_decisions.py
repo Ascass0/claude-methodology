@@ -43,10 +43,13 @@ class GapTests(UpdateTestCase):
             self.assertNotIn("secretos-hook", self.ids())
             self.assertNotIn("secretos-ci", self.ids())
 
-    def test_the_ci_decision_is_only_asked_with_github_and_a_required_ci(self):
+    def test_the_ci_decision_is_only_asked_with_github_or_gitlab_and_a_required_ci(self):
         # verifies: SPEC-0024/AC-12
-        self.write(".claude/methodology.toml", UNDECIDED.replace('forge = "github"', 'forge = "gitlab"'))
+        # verifies: SPEC-0034/AC-15
+        self.write(".claude/methodology.toml", UNDECIDED.replace('forge = "github"', 'forge = "none"'))
         self.assertNotIn("secretos-ci", self.ids())
+        self.write(".claude/methodology.toml", UNDECIDED.replace('forge = "github"', 'forge = "gitlab"'))
+        self.assertIn("secretos-ci", self.ids())
         self.write(".claude/methodology.toml", UNDECIDED.replace("required = true", "required = false", 1))
         self.assertNotIn("secretos-ci", self.ids())
 

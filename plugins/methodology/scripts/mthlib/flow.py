@@ -18,7 +18,6 @@ from . import branches, changelog, commits, forge, globs, limits, plans, release
 from .config import Config
 from .errors import MthError
 from .files import atomic_write
-from .gh import GitHub
 from .git import Git
 from .ids import IdRegistry
 from .log import Tracer, say, warn
@@ -48,10 +47,13 @@ class Ctx:
     def path(self, key: str) -> Path:
         return self.root / self.cfg["paths"][key]
 
-    def gh(self) -> GitHub:
-        hub = GitHub(self.root, self.git.github_repo())
-        hub.ensure_ready()
-        return hub
+    def forge_client(self) -> forge.Forge:
+        """The ready client of the platform (``gh`` or ``glab``); fails before any change if it is not usable."""
+        return forge.open_client(self.root, self.cfg.forge, self.git.remote_url(), self.git.github_repo())
+
+    def ready_forge(self) -> forge.Forge | None:
+        """The ready client when ``mth`` drives the platform, else None; fails before any change if it is not usable (SPEC-0034/AC-02)."""
+        return self.forge_client() if forge.automated(self.cfg.forge) else None
 
     def own_commits(self, rev_range: str) -> list[tuple[str, str]]:
         """Commits of ``rev_range`` that belong to this repo (external history excluded).
@@ -381,6 +383,39 @@ def start(ctx: Ctx, kind: str, slug: str, child: bool, spec: str | None, plan: s
 
 
 # -- commit -------------------------------------------------------------------
+def show_groups(ctx: Ctx) -> None:
+    """``mth commit --groups``: propose how to group what is pending; it changes nothing (SPEC-0035)."""
+    from . import groupingio
+    for line in groupingio.show_groups(ctx.git, ctx.cfg):
+        say(line)
+
+
+def _warnings_failed(exc: Exception) -> list[str]:
+    return [f"No se pudieron calcular los avisos de agrupación: {getattr(exc, 'message', exc)}"]
+
+
+def grouping_warnings(ctx: Ctx, found: list[tuple[str, str]]) -> list[str]:
+    """Heuristic warnings about the grouping of the branch commits ``found``. They never fail: a problem becomes a warning (SPEC-0035/AC-10)."""
+    from . import grouping, groupingio
+    try:
+        return grouping.commit_warnings(groupingio.commit_infos(ctx.git, found), ctx.cfg)
+    except (MthError, OSError, ValueError) as exc:
+        return _warnings_failed(exc)
+
+
+def branch_grouping_warnings(ctx: Ctx, info: branches.BranchInfo) -> list[str]:
+    """The same warnings for the commits of the current branch not yet in its target (``mth review status``)."""
+    g = ctx.git
+    ref = g.remote_ref(branches.target_of(info, ctx.cfg))
+    if not g.ok("rev-parse", "--verify", "--quiet", ref):
+        return []
+    try:
+        found = ctx.own_commits(f"{ref}..HEAD")
+    except MthError as exc:
+        return _warnings_failed(exc)
+    return grouping_warnings(ctx, found)
+
+
 def commit(ctx: Ctx, ctype: str, scope: str | None, summary: str, body: str,
            refs: list[str], breaking: str | None) -> None:
     g, cfg = ctx.git, ctx.cfg
@@ -457,11 +492,14 @@ def integrate(ctx: Ctx, title: str, summary: str) -> None:
         say(f"· {branch} ya está integrada en {target}: se completa la limpieza")
         _finish_integration(ctx, branch, target)
         return
+    hub = ctx.ready_forge()  # before any gate or push
     _require_synced(ctx, target)
     if not info.is_child:
         _require_no_children(ctx, branch)
     _gate_plan(ctx, info)
     found = _gate_commits(ctx, f"{g.remote_ref(target)}..HEAD")
+    for line in grouping_warnings(ctx, found):  # SPEC-0035: evidence for the reviewers, never a gate
+        warn(line)
     frag = _fragment(ctx, info)
     _gate_trace(ctx)
     _gate_secrets(ctx, f"{g.remote_ref(target)}..HEAD")
@@ -470,11 +508,10 @@ def integrate(ctx: Ctx, title: str, summary: str) -> None:
 
     g.push(branch)
     refs = list(dict.fromkeys((frag.refs if frag else []) + [r for _, m in found for r in commits.refs_of(m)]))
-    if cfg.forge != forge.GITHUB:  # SPEC-0016: the forge part is manual; never merge without checking the CI
+    if hub is None:  # SPEC-0016: the forge part is manual; never merge without checking the CI
         _integrate_manual(ctx, branch, target, title, _pr_body(summary, refs, frag, tests, reviews),
                           _merge_message(title, 0, branch, target, found, frag.refs if frag else [])[1])
         return
-    hub = ctx.gh()
     number = hub.ensure_pr(branch, target, title, _pr_body(summary, refs, frag, tests, reviews))
     hub.wait_checks(number, cfg["ci"]["required"])
     subject, body = _merge_message(title, number, branch, target, found, frag.refs if frag else [])
@@ -492,7 +529,7 @@ def _write_request(ctx: Ctx, name: str, text: str) -> Path:
 
 
 def _integrate_manual(ctx: Ctx, branch: str, target: str, title: str, body: str, merge_body: str) -> None:
-    """Local part of an integration when the forge is not GitHub: prepare the merge request, never merge."""
+    """Local part of an integration when the forge is not driven by gh or glab: prepare the merge request, never merge."""
     cfg = ctx.cfg
     path = _write_request(ctx, branch, f"# {title}\n\n{body}\n## Mensaje del merge commit\n\n```\n{title}\n\n{merge_body}\n```\n")
     ctx.tracer.event("integrate.manual", branch=branch, target=target, forge=cfg.forge)
@@ -545,10 +582,9 @@ def _apply_release(ctx: Ctx, version: str, fragments: list[changelog.Fragment]) 
         Path(fh.name).unlink(missing_ok=True)
 
 
-def _publish(ctx: Ctx, head: str, version: str, found: list[tuple[str, str]]) -> None:
-    """head → main (merge commit), tag, GitHub release, head → development, delete head."""
+def _publish(ctx: Ctx, hub: forge.Forge, head: str, version: str, found: list[tuple[str, str]]) -> None:
+    """head → main (merge commit), tag, forge release, head → development, delete head."""
     g, cfg = ctx.git, ctx.cfg
-    hub = ctx.gh()
     tag = f"{cfg.tag_prefix}{version}"
     title = f"chore(release): {tag}"
     notes = changelog.section_of(ctx.path("changelog").read_text(encoding="utf-8"), version)
@@ -564,7 +600,7 @@ def _publish(ctx: Ctx, head: str, version: str, found: list[tuple[str, str]]) ->
         g.out("tag", *sign, tag, "-m", f"{tag}\n\n{notes}", g.remote_ref(cfg.main))
         g.out("push", g.remote, tag)
         say(f"· Etiqueta {tag} creada en {cfg.main}")
-    if cfg["release"]["github_release"]:
+    if cfg["release"]["github_release"]:  # also publishes the GitLab release (ADR-0035)
         hub.release(tag, notes)
 
     # main ⊆ development: development always contains every tagged release.
@@ -610,7 +646,7 @@ def _unfinished_manual_release(ctx: Ctx) -> str | None:
 
 
 def _release_manual(ctx: Ctx, head: str, version: str) -> None:
-    """Local part of a release when the forge is not GitHub: list the manual steps and which ones git confirms.
+    """Local part of a release when the forge is not driven by gh or glab: list the manual steps and which ones git confirms.
 
     The release branch may be gone (the forge deletes it on merge): then the release is already in ``main``.
     """
@@ -700,7 +736,8 @@ def release(ctx: Ctx, allow_major: bool = False) -> None:
     if len(pending) > 1:
         raise MthError(f"Hay varias ramas de release abiertas: {', '.join(pending)}.",
                        hint="Deja una sola: una persona cierra las sobrantes y se repite `mth release`.")
-    if not pending and cfg.forge != forge.GITHUB and (unfinished := _unfinished_manual_release(ctx)):
+    hub = ctx.ready_forge()  # before the release branch exists (SPEC-0034/AC-02)
+    if not pending and not forge.automated(cfg.forge) and (unfinished := _unfinished_manual_release(ctx)):
         say(f"· Reanudando la publicación manual de v{unfinished} (la rama de release ya no existe)")
         _release_manual(ctx, f"release/v{unfinished}", unfinished)
         return
@@ -726,11 +763,11 @@ def release(ctx: Ctx, allow_major: bool = False) -> None:
         g.out("checkout", "-b", head)
         _apply_release(ctx, version, fragments)
         g.push(head)
-    if cfg.forge != forge.GITHUB:  # SPEC-0016: the forge part is manual
+    if hub is None:  # SPEC-0016: the forge part is manual
         _release_manual(ctx, head, version)
         return
     found = ctx.own_commits(f"{g.remote_ref(cfg.main)}..{g.remote_ref(head)}")
-    _publish(ctx, head, version, found)
+    _publish(ctx, hub, head, version, found)
 
 
 def hotfix_finish(ctx: Ctx) -> None:
@@ -740,10 +777,11 @@ def hotfix_finish(ctx: Ctx) -> None:
     info = branches.parse(branch, cfg)
     if info is None or info.flow != "hotfix" or info.is_child:
         raise MthError("`mth hotfix finish` se ejecuta desde una rama hotfix de primer nivel.")
-    if cfg.forge != forge.GITHUB:
-        raise MthError(f"`mth hotfix finish` aún no está soportado con forge = {cfg.forge}.",
-                       hint="Cierra el hotfix a mano (MR a main, etiqueta y MR de vuelta a development) o usa forge = github.")
+    if not forge.automated(cfg.forge):
+        raise MthError(f"`mth hotfix finish` no está soportado con forge = {cfg.forge}.",
+                       hint="Cierra el hotfix a mano (MR a main, etiqueta y MR de vuelta a development) o usa forge = github o gitlab.")
     g.require_clean()
+    hub = ctx.forge_client()  # before any gate, push or commit (SPEC-0034/AC-02)
     g.fetch()
     _gate_plan(ctx, info)
     frag_path = ctx.path("changes") / branches.fragment_name(info)
@@ -768,7 +806,7 @@ def hotfix_finish(ctx: Ctx) -> None:
         version = m.group(1)
         say(f"· Reanudando la publicación de v{version}")
     found = ctx.own_commits(f"{g.remote_ref(cfg.main)}..HEAD")
-    _publish(ctx, branch, version, found)
+    _publish(ctx, hub, branch, version, found)
 
 
 # -- docs ---------------------------------------------------------------------

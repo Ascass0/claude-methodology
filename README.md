@@ -27,8 +27,8 @@ claude-methodology/
 
 ## Requisitos
 
-- Python ≥ 3.11 instalado (no hace falta que sea el `python3` activo: el lanzador `scripts/mth` busca uno válido aunque pyenv o un venv apunten a otra versión; `MTH_PYTHON` lo fija), git y [GitHub CLI](https://cli.github.com/) autenticado (`gh auth login`).
-- Un repositorio con `main` y al menos un commit. El flujo completo (PR, CI, merges y releases) necesita GitHub; en GitLab o sin forja, `mth` hace la parte local y te dice los pasos manuales (ver «Forja»).
+- Python ≥ 3.11 instalado (no hace falta que sea el `python3` activo: el lanzador `scripts/mth` busca uno válido aunque pyenv o un venv apunten a otra versión; `MTH_PYTHON` lo fija), git y la CLI de tu forja autenticada: [GitHub CLI](https://cli.github.com/) (`gh auth login`) o, con GitLab, [`glab`](https://gitlab.com/gitlab-org/cli) ≥ 1.40.0 (`glab auth login --hostname <host>`).
+- Un repositorio con `main` y al menos un commit. El flujo completo (PR/MR, CI, merges y releases) necesita GitHub o GitLab; sin forja, `mth` hace la parte local y te dice los pasos manuales (ver «Forja»).
 
 ## Instalación
 
@@ -78,13 +78,13 @@ Si un cambio merece versión, y de qué nivel, lo decide `mth` en código ([SPEC
 
 ### Forja
 
-`forge` (`github`, `gitlab` o `none`) se deduce de la URL del remoto: `github.com` es `github`; `gitlab.com` o un host cuya primera etiqueta es `gitlab`, `gitlab`; el resto, `none`. Con `github` todo funciona como se describe aquí. Con `gitlab` o `none`, `mth` nunca fusiona, porque no puede comprobar la CI:
+`forge` (`github`, `gitlab` o `none`) se deduce de la URL del remoto: `github.com` es `github`; `gitlab.com` o un host cuya primera etiqueta es `gitlab`, `gitlab`; el resto, `none`. Un GitHub Enterprise o un GitLab autoalojado con otro host se declara respondiendo `forja` en la adopción. Ver [SPEC-0034](specs/features/SPEC-0034-soporte-de-gitlab-con-glab.md) y [ADR-0035](specs/adr/process/ADR-0035-soporte-de-gitlab-con-glab.md).
 
-- `mth integrate` supera los gates locales, sube la rama, deja el título y la descripción del MR en `.work/merge-request/` y lista los pasos manuales (abrir el MR, esperar a la CI, fusionar con merge commit y volver a ejecutar `mth integrate`, que detecta el merge y limpia).
-- `mth release` calcula la versión, genera el `CHANGELOG.md`, prepara y sube `release/vX.Y.Z` y lista los pasos manuales (MR a `main`, etiqueta, release y MR de vuelta a `development`), marcando los que git confirma al repetirlo.
-- `mth hotfix finish` no está soportado; `mth doctor` no pide `gh` ni CI; el guard bloquea `glab mr merge` igual que `gh pr merge`.
+- **`github`**: `mth integrate`, `mth release` y `mth hotfix finish` usan `gh` (PR, CI, merge commit, etiqueta y release).
+- **`gitlab`**: hacen lo mismo con `glab` (MR, pipeline, merge commit, etiqueta, release de GitLab y vuelta a `development`). `glab` debe estar en el `PATH` (≥ 1.40.0) y autenticado contra el host del remoto; si no, `mth` falla con el motivo, sin alternativa manual. Antes de fusionar comprueba que el proyecto tenga *Merge method* = «Merge commit» y «Pipelines must succeed»; si no, falla. Son ajustes del proyecto (no hay equivalente a `mth github`) y los configuras tú. `release.github_release` también publica la release de GitLab.
+- **`none`**: `mth` nunca fusiona, porque no puede comprobar la CI. `mth integrate` supera los gates locales, sube la rama, deja el título y la descripción del MR en `.work/merge-request/` y lista los pasos manuales (abrir el MR, esperar a la CI, fusionar con merge commit y volver a ejecutar `mth integrate`, que detecta el merge y limpia). `mth release` calcula la versión, genera el `CHANGELOG.md`, prepara y sube `release/vX.Y.Z` y lista los pasos manuales (MR a `main`, etiqueta, release y MR de vuelta a `development`), marcando los que git confirma al repetirlo. `mth hotfix finish` no está soportado; `mth doctor` no pide `gh` ni CI.
 
-El soporte completo de GitLab (`glab`, estado de los pipelines, releases) queda fuera: se abrirá un ADR propio cuando haya demanda.
+El guard bloquea `glab mr merge` igual que `gh pr merge`. Con `gitlab`, `ci` se deduce por la presencia de `.gitlab-ci.yml`; `mth` no crea CI de la metodología para GitLab.
 
 ### Reestructurar la metodología
 
@@ -133,7 +133,7 @@ Además del gate de `mth integrate` ([ADR-0020](specs/adr/security/ADR-0020-gate
 
 - **`mth secrets --staged`:** escanea con `gitleaks` solo lo preparado y nunca imprime valores. Falla cerrado: sin `gitleaks`, con un error de la herramienta o al agotar el tiempo, termina con error. Requiere `gitleaks` 8.19.0 o posterior, en el `PATH` o instalado con `mth tools install gitleaks` (ver [Herramientas externas](#herramientas-externas-mth-tools)); `mth doctor` informa del origen y la versión, y avisa de una versión anterior o de una copia gestionada de otra versión que la del manifiesto.
 - **Hook `pre-commit`** (`secrets.hook = "on"`): ejecuta `mth secrets --staged` y rechaza el commit si hay secretos o si no encuentra `mth`. Convive con un hook ajeno según `hooks.pre_commit`; con el directorio de hooks versionado, `replace` y `chain` fallan sin tocar nada y piden añadir `mth secrets --staged` al gestor de hooks. `git commit --no-verify` lo salta: por eso existe la CI. Con `"off"`, `mth` retira su hook y no toca uno ajeno.
-- **Workflow `.github/workflows/secrets.yml`** (`secrets.ci = "on"`): solo con `forge = github` y `ci.required = true`. Escanea cada PR y cada push a `main` y `development` con un binario de `gitleaks` de versión y suma de comprobación fijadas, sin acciones de terceros para escanear. Lo escribe `mth` desde la plantilla, con `secrets.baseline` sustituida (solo letras, cifras, `.`, `_`, `-` y `/`). Lleva una marca en la primera línea: un fichero con ese nombre sin marca es ajeno y no se sobrescribe; `mth doctor` avisa.
+- **CI de secretos** (`secrets.ci = "on"`): solo con `ci.required = true` y `forge = github` o `gitlab`. Con `gitlab`, `mth` escribe `.gitlab/ci/secrets.yml` (con marca, gitleaks fijado) y no toca `.gitlab-ci.yml`: añade tú `include: { local: ".gitlab/ci/secrets.yml" }`; `mth init`, `update` y `doctor` avisan si falta. Con `github`, el workflow `.github/workflows/secrets.yml`: Escanea cada PR y cada push a `main` y `development` con un binario de `gitleaks` de versión y suma de comprobación fijadas, sin acciones de terceros para escanear. Lo escribe `mth` desde la plantilla, con `secrets.baseline` sustituida (solo letras, cifras, `.`, `_`, `-` y `/`). Lleva una marca en la primera línea: un fichero con ese nombre sin marca es ajeno y no se sobrescribe; `mth doctor` avisa.
 - **Protección de rama:** una rama puede editar o borrar el workflow en su propio PR. La protección de `main` y `development` debe exigir la comprobación del workflow, y la revisión debe mirar los cambios de `.github/workflows/**`.
 - **Brechas de `mth update`:** `secretos-hook` y `secretos-ci` (decisión, mientras la clave está sin decidir) y `secretos-workflow` (automática: escribe el workflow cuando falta o está desactualizado, una vez decidido). Con el hook activado, `mth update` también lo reinstala si falta.
 
@@ -203,10 +203,11 @@ Un fork convive con la historia, los tags y los ficheros de upstream. Prepara la
 | IDs únicos y referencias válidas | `mth trace` (también tras `mth sync`, donde aparecen las colisiones de ramas paralelas) |
 | Enlaces internos válidos y dentro del repo | `mth trace` |
 | Ningún fichero supera `limits.max_file_lines` sin excepción con techo y motivo; solo hacerlo crecer bloquea | `mth trace` (`[limits]`). Ver [ADR-0016](specs/adr/process/ADR-0016-limite-de-lineas-por-fichero.md) |
-| Ningún secreto nuevo llega a `development`: `gitleaks` escanea la rama antes de subirla; los hallazgos viejos se aceptan de forma explícita y se rotan | `mth integrate` con `[secrets]` (`secrets.mode = "block"`) y `mth secrets [--history [--accept]]`; antes del commit, hook `pre-commit` (`secrets.hook`) y en la CI, workflow `secrets.yml` (`secrets.ci`). Ver [ADR-0020](specs/adr/security/ADR-0020-gate-de-secretos-en-el-historial.md) y [ADR-0022](specs/adr/security/ADR-0022-hook-de-precommit-y-workflow-de-ci-para-secretos.md) |
+| Ningún secreto nuevo llega a `development`: `gitleaks` escanea la rama antes de subirla; los hallazgos viejos se aceptan de forma explícita y se rotan | `mth integrate` con `[secrets]` (`secrets.mode = "block"`) y `mth secrets [--history [--accept]]`; antes del commit, hook `pre-commit` (`secrets.hook`) y en la CI, workflow `secrets.yml` o `.gitlab/ci/secrets.yml` (`secrets.ci`). Ver [ADR-0020](specs/adr/security/ADR-0020-gate-de-secretos-en-el-historial.md) y [ADR-0022](specs/adr/security/ADR-0022-hook-de-precommit-y-workflow-de-ci-para-secretos.md) |
 | Cada test lleva etiqueta (`verifies:`, `regression:` o `unit:`); aviso de los AC con un único test | `mth trace` (`trace.test_patterns`; en ficheros legados, aviso). Ver [ADR-0015](specs/adr/process/ADR-0015-triangulacion-y-motivo-declarado-de-cada-test.md) |
 | Specs y ADR con `- Formato: compacto`: criterios en EARS, `FM-NN` únicos y referenciados, campos fijos del ADR | `mth trace` (los documentos sin la marca no se validan). Ver [ADR-0014](specs/adr/process/ADR-0014-formato-compacto-de-specs-y-adr.md) |
 | Conventional Commits + cuerpo + `Refs:` | `mth commit`, hook `commit-msg`, revalidación en `mth integrate` |
+| Commits temáticos: un tema por commit, revertible solo; aviso de spec o ADR mezclados con implementación y de correcciones sueltas | `mth commit --groups` propone los grupos (por ruta, sin interpretar el contenido); `mth integrate` y `mth review status` avisan sin bloquear. Ver [ADR-0036](specs/adr/process/ADR-0036-gobierno-de-la-agrupacion-de-commits.md) y la [guía](plugins/methodology/skills/mth-commit/agrupacion.md) |
 | Modelo de ramas y ramas hijas | `mth branch` (nombres validados; hijas con `--`) |
 | Hijas integradas antes que la padre | `mth integrate` |
 | Merge commit, nunca squash ni rebase | `mth integrate` / `release` + guard + ajustes de GitHub |

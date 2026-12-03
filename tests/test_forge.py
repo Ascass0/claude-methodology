@@ -144,7 +144,7 @@ class MergeBypassTests(unittest.TestCase):
 
 
 class ManualForgeTests(unittest.TestCase):
-    """An adopted repository whose remote is on GitLab: mth does the local part and never calls gh."""
+    """An adopted repository with no forge (forge = none): mth does the local part and never calls gh or glab."""
 
     setUp_base = test_mth.EndToEndTests.setUp
     tearDown = test_mth.EndToEndTests.tearDown
@@ -163,9 +163,9 @@ class ManualForgeTests(unittest.TestCase):
                  "--body", "Set the test command.", "--refs", "n/a")
         self.mth("integrate", "--title", "chore(methodology): adopt claude-methodology", "--summary", "Adopción.")
         self.git("checkout", "-q", "development")
-        cfg_path.write_text(cfg_path.read_text().replace('forge = "github"', 'forge = "gitlab"'))
+        cfg_path.write_text(cfg_path.read_text().replace('forge = "github"', 'forge = "none"'))
         self.git("add", "-A")
-        self.git("commit", "-q", "--no-verify", "-m", "use gitlab")
+        self.git("commit", "-q", "--no-verify", "-m", "use no forge")
         self.git("push", "-q", "origin", "development")
         test_mth.set_forge_url(self, GITLAB)
         self.gh_calls = self.tmp / "gh-calls.log"  # from here on, any call to gh is a failure
@@ -197,7 +197,7 @@ class ManualForgeTests(unittest.TestCase):
         out = self.mth("integrate", "--title", "chore: tidy up", "--summary", "Orden.")
         self.assert_no_gh()
         self.assertIn("Pasos manuales", out)
-        self.assertIn("forge = gitlab", out)
+        self.assertIn("forge = none", out)
         request = (self.work / ".work/merge-request/chore-tidy.md").read_text()
         self.assertTrue(request.startswith("# chore: tidy up"))
         self.assertIn("Orden.", request)
@@ -319,51 +319,7 @@ class ManualForgeTests(unittest.TestCase):
         self.git("checkout", "-q", "-b", "hotfix/leak")  # cut from development here: main has no configuration yet
         status, head = self.git("status", "--porcelain"), self.git("rev-parse", "HEAD")
         out = self.mth("hotfix", "finish", ok=False)
-        self.assertIn("forge = gitlab", out)
-        self.assertEqual((self.git("status", "--porcelain"), self.git("rev-parse", "HEAD")), (status, head))
-        self.assert_no_gh()
-
-    def use_forge_none(self) -> None:
-        cfg_path = self.work / ".claude/methodology.toml"
-        cfg_path.write_text(cfg_path.read_text().replace('forge = "gitlab"', 'forge = "none"'))
-        self.git("add", "-A")
-        self.git("commit", "-q", "--no-verify", "-m", "use no forge")
-        self.git("push", "-q", "origin", "development")
-
-    def test_integrate_without_a_forge_prepares_the_request_and_never_merges(self):
-        # verifies: SPEC-0016/AC-05
-        self.use_forge_none()
-        self.mth("branch", "chore", "tidy")
-        (self.work / "tidy.txt").write_text("t")
-        self.git("add", "-A")
-        self.mth("commit", "--type", "chore", "--summary", "tidy up", "--body", "Tidy.", "--refs", "n/a")
-        before = self.git("rev-parse", "origin/development")
-        out = self.mth("integrate", "--title", "chore: tidy up", "--summary", "Orden.")
-        self.assert_no_gh()
         self.assertIn("forge = none", out)
-        self.assertIn("Orden.", (self.work / ".work/merge-request/chore-tidy.md").read_text())
-        self.assertEqual(self.git("rev-parse", "origin/development"), before)
-        self.person_merges("chore/tidy", "development")
-        self.mth("integrate", "--title", "chore: tidy up", "--summary", "Orden.")
-        self.assertEqual(self.git("branch", "--list", "chore/tidy"), "")
-
-    def test_release_without_a_forge_lists_the_manual_steps(self):
-        # verifies: SPEC-0016/AC-06
-        self.use_forge_none()
-        out = self.prepare_release()
-        self.assert_no_gh()
-        self.assertIn("release/v0.1.0 preparada", out)
-        self.assertIn("forge = none", out)
-        self.assertIn("## [0.1.0]", self.git("show", "origin/release/v0.1.0:CHANGELOG.md"))
-        self.assertIn("Widget.", (self.work / ".work/merge-request/release-v0.1.0.md").read_text())
-        self.assertNotIn("v0.1.0", self.git("ls-remote", "--tags", "origin"))
-
-    def test_hotfix_finish_without_a_forge_refuses_before_touching_anything(self):
-        # verifies: SPEC-0016/AC-08
-        self.use_forge_none()
-        self.git("checkout", "-q", "-b", "hotfix/leak")
-        status, head = self.git("status", "--porcelain"), self.git("rev-parse", "HEAD")
-        self.assertIn("forge = none", self.mth("hotfix", "finish", ok=False))
         self.assertEqual((self.git("status", "--porcelain"), self.git("rev-parse", "HEAD")), (status, head))
         self.assert_no_gh()
 
@@ -373,7 +329,7 @@ class ManualForgeTests(unittest.TestCase):
         self.assertNotIn("✗", out)
         self.assertNotIn("gh instalado", out)
         self.assertNotIn("ci.required", out)
-        self.assertIn("forge = gitlab", out)
+        self.assertIn("forge = none", out)
 
 
 class GithubDoctorTests(unittest.TestCase):

@@ -24,14 +24,14 @@
 4. El guard DEBE tratar `glab mr merge` igual que `gh pr merge`: bloquearlo y remitir a `mth`.
 5. Fuera de alcance: soporte completo de GitLab (`glab`, pipelines, releases); ADR propio cuando haya demanda.
 
-Modifica ADR-0011 (punto 2). Detalle en [SPEC-0016](../../features/SPEC-0016-forja-configurable.md).
+Modifica ADR-0011 (punto 2). Modificado por [ADR-0035](ADR-0035-soporte-de-gitlab-con-glab.md) (puntos 3 y 5): con `gitlab`, `mth` usa `glab`; el camino manual queda para `none`. Detalle en [SPEC-0016](../../features/SPEC-0016-forja-configurable.md).
 
 ## Rechazado
 
 - Soporte completo de GitLab ahora: duplica la capa de forja sin demanda medida (YAGNI). La decisión 3 deja el punto de extensión: una segunda variante real justifica abstraer (SOLID O).
 - Seguir preguntando en la adopción: preguntas con una única respuesta válida.
 - Fusionar en GitLab con `git merge` sin comprobar la CI: viola el fail-safe.
-- Que `mth release` cree el tag y la vuelta a `development` al detectar el merge: publicaría una versión sin haber visto la CI de ese merge.
+- Que `mth release` cree el tag y la vuelta a `development` al detectar el merge: publicaría una versión sin haber visto la CI de ese merge (con `glab`, [ADR-0035](ADR-0035-soporte-de-gitlab-con-glab.md) comprueba el pipeline antes de fusionar).
 
 ## Consecuencias
 

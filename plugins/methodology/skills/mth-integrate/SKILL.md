@@ -36,7 +36,11 @@ mth integrate --title "feat(runner): ephemeral container per task" \
 
 Es idempotente: si falla a mitad (CI en rojo, red), corrige y vuelve a ejecutarlo.
 
-## Con `forge` = `gitlab` o `none`
+## Con `forge` = `gitlab`
+
+Igual que con GitHub, pero con `glab` (MR y pipeline en lugar de PR y CI). Exige `glab` ≥ 1.40.0 en el `PATH` y autenticado contra el host del remoto, y que el proyecto tenga Merge method = «Merge commit» y «Pipelines must succeed»; si falta algo, falla con el motivo, sin alternativa manual. No fusiones por otra vía.
+
+## Con `forge` = `none`
 
 `mth integrate` hace los mismos gates, sube la rama y deja el título y la descripción del MR en `.work/merge-request/<rama>.md`, pero **no fusiona** (no puede comprobar la CI) ni llama a `gh`. Termina con los pasos manuales: abrir el MR, esperar a la CI, fusionar con merge commit y volver a ejecutar el mismo `mth integrate`, que detecta el merge y limpia la rama. Muéstrale esos pasos a la persona tal cual y espera: no hagas el merge por otra vía (el guard bloquea `glab mr merge`).
 

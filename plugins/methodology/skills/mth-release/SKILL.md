@@ -33,9 +33,13 @@ Cuándo: `mth release --plan` dice `publicar`.
    - PR a `main` → CI → merge commit → etiqueta anotada `vX.Y.Z` → release de GitHub.
    - PR de vuelta a `development` → merge → borra la rama de release.
 
-## Con `forge` = `gitlab` o `none`
+## Con `forge` = `gitlab`
 
-`mth release` hace los gates, calcula la versión, genera el `CHANGELOG.md`, prepara y sube `release/vX.Y.Z` y escribe las notas en `.work/merge-request/`, pero no llama a `gh` ni fusiona. Termina con los pasos manuales (MR a `main` y merge, etiqueta, release en la forja y MR de vuelta a `development`), marcados como hechos o pendientes según git. Muéstraselos a la persona tal cual; cuando los haya hecho, vuelve a ejecutar `mth release`: retoma, marca lo hecho y limpia la rama. `mth hotfix finish` no está soportado con esta forja: falla antes de tocar nada.
+El mismo flujo con `glab`: MR a `main`, pipeline, merge commit, etiqueta, release de GitLab (con `release.github_release`) y MR de vuelta a `development`; `mth hotfix finish` también. Exige `glab` ≥ 1.40.0 autenticado contra el host del remoto y el proyecto con Merge method = «Merge commit» y «Pipelines must succeed»; si no, falla con el motivo.
+
+## Con `forge` = `none`
+
+`mth release` hace los gates, calcula la versión, genera el `CHANGELOG.md`, prepara y sube `release/vX.Y.Z` y escribe las notas en `.work/merge-request/`, pero no llama a `gh` ni fusiona. Termina con los pasos manuales (MR a `main` y merge, etiqueta, release en la forja y MR de vuelta a `development`), marcados como hechos o pendientes según git. Muéstraselos a la persona tal cual; cuando los haya hecho, vuelve a ejecutar `mth release`: retoma, marca lo hecho y limpia la rama. `mth hotfix finish` no está soportado sin forja: falla antes de tocar nada.
 
 ## Hotfix
 

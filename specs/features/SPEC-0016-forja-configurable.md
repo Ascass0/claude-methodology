@@ -119,3 +119,5 @@ Falla antes de modificar nada, con un error que nombra `forge` y explica que el 
 ## Notas
 
 Modifica la regla provisional de [SPEC-0015](SPEC-0015-adopcion-deducir-por-defecto-o-preguntar.md): su AC-04 (sin GitHub, `versiones` deducida sin efecto y `ci` deducida) pasa a ser el de esta spec (AC-04): solo `ci` se deduce, y `versiones` se pregunta.
+
+[SPEC-0034](SPEC-0034-soporte-de-gitlab-con-glab.md) modifica AC-05, AC-06, AC-07, AC-08, AC-10 y AC-11 solo para `gitlab` (ahora con `glab`); con `none` siguen igual.

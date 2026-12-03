@@ -20,6 +20,8 @@ Los revisores del catálogo (`revisor-seguridad`, `revisor-fallos`, `revisor-adr
 
 ## Revisar
 
+`mth review status` también muestra los **avisos de agrupación** de los commits de la rama (spec o ADR mezclados con implementación; un commit pequeño que parece una corrección de otro). Son heurísticos y no bloquean: añádelos al encargo de `revisor-diseno` y `revisor-parsimonia` (línea «Avisos de agrupación: …», o «ninguno») para que valoren si los commits son temáticos.
+
 Lanza los revisores obligatorios **en el orden de `review.agents`**: el `verificador` primero y, si no hay bloqueantes, el resto como subagentes (herramienta Agent con su nombre y el modelo que `mth models` muestra para él (`models.review`, o el de `models.reviewers` si el agente lo tiene); los del plugin pueden aparecer con el prefijo `methodology:`), en paralelo si es posible. A cada uno, este encargo y nada más (contexto limpio: ni la conversación ni tu razonamiento):
 
 ```
@@ -28,6 +30,7 @@ Revisa la rama <rama> respecto a <destino>.
 - Specs y ADR afectados: <IDs y rutas>
 - Plan acordado (solo al verificador): <ruta de .work/plans/PLAN-NNNN-*.md de la rama, `mth plan list`>; avisa si el diff se sale del plan
 - Principios: <ruta de PRINCIPLES.md del contexto de sesión>
+- Avisos de agrupación (solo a revisor-diseno y revisor-parsimonia): <salida de `mth review status` o «ninguno»>
 Aplica solo tu especialidad. Para cada hallazgo devuelve:
   severidad (bloqueante | importante | sugerencia) · fichero:línea · problema · corrección propuesta
 Bloqueante = incumple una regla DEBE, un criterio de aceptación, o introduce un riesgo.
@@ -50,7 +53,7 @@ Guarda el informe de cada revisor **tal cual lo devolvió**, sin resumir ni reto
 
 - Corrige los bloqueantes. Los importantes, salvo que contradigan una regla de mayor precedencia (seguridad > fail-safe/fail-fast > corrección > trazabilidad > parsimonia > estilo); las sugerencias, a criterio.
 - Si dos revisores se contradicen, gana la precedencia; entre revisores, el que va antes en `review.agents`. Anota la decisión en el resumen.
-- Tras corregir: commit (skill `mth-commit`) y **vuelve a revisar**: un commit nuevo invalida las revisiones anteriores.
+- Recoge todos los hallazgos y aplícalos todos antes de commitear; lleva cada corrección al commit de su tema (skill `mth-commit`, procedimiento de agrupación) y **vuelve a revisar**: un commit nuevo invalida las revisiones anteriores.
 
 ## Registrar
 

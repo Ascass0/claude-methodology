@@ -23,4 +23,5 @@ paths = [
   "{{config.paths.adr}}/**",
   "**/pyproject.toml", "**/requirements*.txt", "**/package.json", "**/go.mod", "**/Cargo.toml",
   "**/Dockerfile*", "**/compose*.y*ml", "**/*.schema.json", ".github/workflows/**",
+  ".gitlab-ci.yml", ".gitlab/ci/**",
 ]

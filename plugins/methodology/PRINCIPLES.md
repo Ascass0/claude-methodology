@@ -189,9 +189,8 @@ Además:
 
 ### Commits
 
-- **Temáticos:** agrupan por relación, no por fichero, tarea, oleada ni momento; el atómico es la excepción y se justifica en el cuerpo. Un commit temático NO ES un volcado de fin de jornada: tiene un tema identificable y deja la build en verde. [criterio]
-- **Una razón de existir:** un commit se puede revertir solo con la build en verde; van aparte la spec o el ADR, el refactor, cada comportamiento y las plantillas del catálogo. [criterio]
-- **Se commitea al terminar,** con el cambio entero desarrollado, probado, documentado y con los gates en verde. Un fallo previo se corrige en el commit de su tema; NO DEBE tener commit propio. [criterio]
+- **Temáticos:** un commit es un tema, una unidad funcional y reversible (no un fichero, tarea, oleada ni momento; el atómico es la excepción y se justifica): se revierte solo con la build en verde. Van aparte la spec o el ADR, el refactor, cada comportamiento, las herramientas y las plantillas del catálogo. [criterio]
+- **Procedimiento:** con el cambio terminado y los gates en verde, `mth commit --groups` lista lo pendiente y se hace un commit por tema. Los hallazgos de la revisión se aplican todos y cada corrección va a su commit; NO DEBE tener commit propio. Lo local sin publicar se reestructura antes de integrar. [criterio; `mth integrate` avisa]
 - **Conventional Commits** con cuerpo y trailer de referencias [script + hook]:
 
   ```

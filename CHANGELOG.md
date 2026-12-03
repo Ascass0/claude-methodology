@@ -6,6 +6,23 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 <!-- mth:releases -->
 
+## [0.21.0] - 2026-12-03
+
+### Añadido
+- `mth commit --groups` propone cómo agrupar lo pendiente en commits con señales objetivas (ruta, tipo de fichero, líneas, nombres y `verifies:`): spec y ADR, catálogo, herramientas y código, con los tests, la documentación y el changelog junto a lo que acompañan. Es determinista y no hace commits. (SPEC-0035, ADR-0036)
+- `mth integrate` y `mth review status` avisan, sin bloquear, de un commit que mezcla spec o ADR con implementación y de un commit pequeño que parece una corrección de otro de la rama. Los revisores de diseño y parsimonia reciben los avisos. (SPEC-0035, ADR-0036)
+- La skill `mth-commit` aplica la agrupación como procedimiento y enlaza una guía con dos casos reales. (SPEC-0035, ADR-0036)
+- Soporte completo de GitLab: con `forge = gitlab`, `mth integrate`, `mth release` y `mth hotfix finish` abren el MR, esperan el pipeline, fusionan con merge commit, etiquetan y publican la release de GitLab con `glab`, igual que con GitHub usan `gh`. `glab` debe estar instalado y autenticado contra el host del remoto; si no, `mth` falla con el motivo y la pista. (SPEC-0034, ADR-0035)
+- La CI de secretos también existe en GitLab: con `secrets.ci = "on"`, `mth` escribe `.gitlab/ci/secrets.yml` (nunca toca tu `.gitlab-ci.yml`; añade tú el `include:` y `mth init`, `mth update` y `mth doctor` te lo recuerdan). (SPEC-0034, ADR-0035)
+- `mth doctor` comprueba `glab` con GitLab, y la adopción deduce `ci` por la presencia de `.gitlab-ci.yml`. (SPEC-0034, ADR-0035)
+
+### Cambiado
+- PRINCIPLES §9 describe la agrupación de commits como procedimiento: un tema es una unidad funcional y reversible, las correcciones de la revisión van al commit de su tema y los commits locales sin publicar se reestructuran antes de integrar. (SPEC-0035, ADR-0036)
+- Con `forge = gitlab`, el camino manual de la versión anterior ya no existe: queda solo para `forge = none`. Antes de fusionar, `mth` exige que el proyecto GitLab use «Merge commit» y «Pipelines must succeed». (SPEC-0034, ADR-0035)
+
+### Corregido
+- `mth update` incluye en su commit el fichero de CI de secretos que escribe, también con GitHub. (SPEC-0034, ADR-0035)
+
 ## [0.20.0] - 2026-12-02
 
 ### Añadido
