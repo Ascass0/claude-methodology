@@ -74,7 +74,7 @@ Principios activos en todo momento: Design for Failure, fail-safe/fail-fast, par
 - Tests: uno por AC (con `verifies: SPEC-NNNN/AC-NN`), uno por modo de fallo, uno de regresión por bug. Ninguno más.
 - **Fallo de causa desconocida** (un test, un comando o un comportamiento falla y no sabes por qué): si el repo tiene el agente `diagnosticador`, encárgale reproducirlo. Trabaja en un worktree aislado y devuelve la causa, la evidencia, un test de regresión y el fix propuesto como diff; el fix lo aplicas tú. Los trabajadores del catálogo usan el modelo `models.task`.
 - Docs actualizadas en la misma rama.
-- Con todo desarrollado, probado y documentado, y los gates en verde: commits temáticos → skill `mth-commit`. Nunca queda en la rama un commit por tarea, por oleada ni por cada arreglo.
+- Con todo desarrollado, probado, documentado y revisado: `mth ready` y commits temáticos → skill `mth-commit`. Nunca queda en la rama un commit por tarea, por oleada ni por cada arreglo.
 
 ## 5b. Tests: triangulación y etiqueta (PRINCIPLES §6)
 
@@ -93,11 +93,11 @@ Cada test lleva una etiqueta en su comentario: `verifies: SPEC-NNNN/AC-NN` o `/F
 
 ## 6. Cierra la rama
 
-1. **Documentación:** delega en el agente de `roles.documenter` (por defecto `documentador`, incluido en el plugin), con el modelo `models.documenter`, con la rama, el comando del diff y las specs afectadas. Actualiza docs, fragmento de changelog y los registros documentales que exija el repo. Revisa sus cambios y haz el commit `docs`.
+1. **Documentación:** delega en el agente de `roles.documenter` (por defecto `documentador`, incluido en el plugin), con el modelo `models.documenter`, con la rama, el comando del diff y las specs afectadas. Actualiza docs, fragmento de changelog y los registros documentales que exija el repo. Revisa sus cambios; se commitean con los demás.
 2. Feature: pon la spec en `implementada` solo si todos sus criterios están implementados y probados.
 3. `mth trace` sin hallazgos → skill `mth-trace`.
-4. `mth sync` para traer la rama destino.
-5. Revisión → skill `mth-review` (sobre el HEAD final; el `verificador` va primero).
+4. `mth sync` con el árbol limpio si el destino avanzó.
+5. Revisión → skill `mth-review` sobre el árbol sin commitear (el `verificador` va primero); después `mth ready` y los commits (skill `mth-commit`).
 6. Integración → skill `mth-integrate`. Si la rama cambia `.claude/` (hooks, agentes, ajustes), es normal que el modo automático de Claude Code no te deje integrar cambios sobre tus propias salvaguardas: deja la rama lista y pide a la persona que ejecute `mth integrate`.
 
 ## 7. Versión → skill `mth-release`

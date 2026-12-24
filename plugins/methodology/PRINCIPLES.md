@@ -190,7 +190,7 @@ Además:
 ### Commits
 
 - **Temáticos:** un commit es un tema, una unidad funcional y reversible (no un fichero, tarea, oleada ni momento; el atómico es la excepción y se justifica): se revierte solo con la build en verde. Van aparte la spec o el ADR, el refactor, cada comportamiento, las herramientas y las plantillas del catálogo. [criterio]
-- **Procedimiento:** con el cambio terminado y los gates en verde, `mth commit --groups` lista lo pendiente y se hace un commit por tema. Los hallazgos de la revisión se aplican todos y cada corrección va a su commit; NO DEBE tener commit propio. Lo local sin publicar se reestructura antes de integrar. [criterio; `mth integrate` avisa]
+- **Procedimiento:** con el cambio terminado, `mth ready` [script]; después `mth commit --groups` lista lo pendiente y se hace un commit por tema. Los hallazgos de la revisión se aplican todos y cada corrección va a su commit; NO DEBE tener commit propio. Lo local sin publicar se reestructura antes de integrar. [criterio; `mth integrate` avisa]
 - **Conventional Commits** con cuerpo y trailer de referencias [script + hook]:
 
   ```
@@ -218,7 +218,7 @@ Además:
 - Antes, lo determinista (tests, lint, `mth trace`, escáneres): un agente no revisa lo que una herramienta comprueba. [criterio]
 - Severidad de cada hallazgo: **bloqueante** (incumple un DEBE o un criterio de aceptación, o introduce un riesgo), **importante** (incumple un DEBERÍA) o **sugerencia**. Solo los bloqueantes impiden integrar. [script]
 - Los conflictos entre revisores se resuelven con la precedencia (§0). [criterio]
-- Una revisión vale mientras lo aportado por la rama no cambie; si cambia, se repite. [script]
+- Una revisión vale mientras lo aportado por la rama no cambie, en el árbol de trabajo. [script]
 
 ## 11. Autonomía
 <!-- fases: nucleo -->
@@ -254,6 +254,6 @@ El proceso escala con el impacto; lo determina el tipo de cambio, no la intuici�
 - [ ] Documentación, specs y ADR afectados actualizados.
 - [ ] `mth trace` sin hallazgos.
 - [ ] Fragmento de changelog completo (si aplica).
-- [ ] Todos los revisores han aprobado el HEAD final sin bloqueantes (si aplica).
+- [ ] Se integra lo que aprobaron los revisores, sin bloqueantes.
 - [ ] Ramas hijas integradas.
 - [ ] CI en verde.
