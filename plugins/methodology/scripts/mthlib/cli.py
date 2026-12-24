@@ -228,7 +228,7 @@ def _cmd_plan_stats(ctx: Ctx, spec: str | None) -> int:
     return 0
 
 
-AGREED_ACTIONS = ("new", "agree", "list", "show", "done")  # SPEC-0023: plans agreed with the person
+AGREED_ACTIONS = ("new", "child", "agree", "list", "show", "done")  # SPEC-0023: plans agreed with the person
 
 
 def _plan_list(ctx: Ctx) -> int:
@@ -243,9 +243,10 @@ def _plan_list(ctx: Ctx) -> int:
     return 0
 
 
-def _plan_new(ctx: Ctx, slug: str, title: str | None) -> int:
-    from . import flow, plans
-    path = plans.create(flow.plans_dir(ctx), slug, title or slug.replace("-", " ").capitalize())
+def _plan_new(ctx: Ctx, slug: str, title: str | None, single: bool) -> int:
+    from . import flow, planflow, plans
+    template = planflow.SINGLE_TEMPLATE if single else planflow.GENERAL_TEMPLATE
+    path = plans.create(flow.plans_dir(ctx), slug, title or slug.replace("-", " ").capitalize(), template=template)
     say(f"✓ Plan creado: {path.relative_to(ctx.root)} (en borrador; redáctalo con la skill mth-plan)")
     return 0
 
@@ -267,7 +268,14 @@ def _cmd_agreed_plan(ctx: Ctx, args: argparse.Namespace) -> int:
     if not args.target:
         raise MthError(f"plan {action} necesita {'el slug' if action == 'new' else 'el ID del plan (PLAN-NNNN)'}.")
     if action == "new":
-        return _plan_new(ctx, args.target, args.title)
+        return _plan_new(ctx, args.target, args.title, args.single)
+    if action == "child":
+        from . import planflow
+        if not args.task:
+            raise MthError("plan child necesita la rama hija (<tipo>-<slug>).")
+        path = planflow.create_child(plans.find(flow.plans_dir(ctx), args.target), args.task)
+        say(f"✓ Plan de rama creado: {path.relative_to(ctx.root)}")
+        return 0
     if action == "show":
         print(plans.raw(plans.find(flow.plans_dir(ctx), args.target)), end="")
         return 0
@@ -602,7 +610,7 @@ def _parser() -> argparse.ArgumentParser:
     s = sub.add_parser("plan", help="plan de trabajo: validar, empezar y verificar una oleada, modelo de una tarea, métricas")
     s.add_argument("action", choices=["check", "begin", "verify", "model", "stats", *AGREED_ACTIONS])
     s.add_argument("target", nargs="?", help="ID de la spec (SPEC-NNNN); en new el slug del plan y en agree, show y done su PLAN-NNNN")
-    s.add_argument("task", nargs="?", help="ID de la tarea (plan model)")
+    s.add_argument("task", nargs="?", help="ID de la tarea (plan model) o rama hija (plan child)")
     s.add_argument("--wave", type=int, help="oleada a verificar")
     s.add_argument("--manifest", action="append", help="manifiesto JSON de una tarea (repetible)")
     s.add_argument("--model", action="append", help="modelo usado en una tarea: T-NN=<alias> (repetible)")
@@ -610,6 +618,7 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--spec", dest="only_spec", help="plan stats: solo esta spec")
     s.add_argument("--title", help="plan new: título del plan (por defecto, el slug)")
     s.add_argument("--abandon", action="store_true", help="plan done: marca el plan como abandonado")
+    s.add_argument("--single", action="store_true", help="plan new: plan de una rama suelta (fix, hotfix)")
     sub.add_parser("models", help="escalera de modelos y nivel de cada rol")
     s = sub.add_parser("principles", help="las reglas de criterio de una fase del trabajo (--list: las fases)")
     s.add_argument("phases", nargs="*", help="fases: nucleo, planificar, implementar, testear, documentar, git, revisar o cerrar")

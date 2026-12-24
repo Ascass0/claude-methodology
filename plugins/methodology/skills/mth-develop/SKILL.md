@@ -21,11 +21,11 @@ Principios: `mth principles planificar implementar testear cerrar` antes de empe
 
 ## 2. Plan acordado → skill `mth-plan`
 
-Para `feat`, `fix` y `hotfix` (`plans.required_for`), antes de crear la rama: `mth plan new`, el agente `planificador` (siempre lanzado con `model: "opus"`) redacta el borrador, la persona lo discute y da su visto bueno y `mth plan agree PLAN-NNNN` lo fija. El plan es un fichero local de `.work/plans/` (nunca se commitea) y no lo cita ningún documento versionado. `chore` y `docs` no lo necesitan. Al terminar el trabajo: `mth plan done PLAN-NNNN`.
+Para `feat` y `hotfix` (`plans.required_for`), antes de crear la rama: `mth plan new` (`--single` en `hotfix`), el agente `planificador` (siempre lanzado con `model: "opus"`) redacta el borrador, la persona lo discute y da su visto bueno y `mth plan agree PLAN-NNNN` lo fija. Un `fix` usa `mth plan new --single`, que se completa sin visto bueno. El plan es un fichero local de `.work/plans/` (nunca se commitea) y no lo cita ningún documento versionado. `chore` y `docs` no lo necesitan. Al terminar el trabajo: `mth plan done PLAN-NNNN`.
 
 ## 3. Rama → skill `mth-branch`
 
-`mth branch feat <slug> --plan PLAN-NNNN` (añade `--spec SPEC-NNNN` si la spec ya existe). Para trabajo separable dentro de la feature, ramas hijas (`--child`), solo si se justifica.
+`mth branch feat <slug> --plan PLAN-NNNN` (con plan general no admite `--spec`: la spec entra en la hija de documentación). La feature se desarrolla en ramas hijas (`--child`), una por fase del plan general, cada una con su plan de rama (`mth plan child`).
 
 ## 4. Spec y decisiones → skill `mth-spec`
 

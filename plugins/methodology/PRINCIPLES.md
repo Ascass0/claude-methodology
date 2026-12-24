@@ -174,9 +174,9 @@ Además:
 - `main` solo recibe versiones (desde `release/vX.Y.Z`, creada por `mth release`) y hotfixes. [GitHub + script; criterio si el remoto no aplica la protección]
 - `development` integra features terminadas, probadas y revisadas. [GitHub + script; criterio si el remoto no aplica la protección]
 - Las ramas de trabajo parten de `development`: `feat/` (funcionalidad, exige spec), `fix/` (bug), `chore/` (mantenimiento, docs, CI). [script]
-- Una feature PUEDE tener hijas justificadas: `feat/runner--fix-cleanup` (`--` porque git no admite `feat/runner` y `feat/runner/fix` a la vez). [script]
-- Las hijas se integran en su padre antes de que la padre entre en `development`. [script: `mth integrate`]
-- Los tests se ejecutan en cada integración, también la de la padre con sus hijas ya integradas. [script]
+- Una feature DEBE desarrollarse en hijas (`feat/x--docs-y`), cada una con plan de rama; la primera, de documentación. [script]
+- Las hijas se integran en su padre antes de que entre en `development`. [script]
+- Los tests se ejecutan en cada integración, también la de la padre. [script]
 - `hotfix/` parte de `main`, publica una versión patch y se integra de vuelta en `development`. [script]
 - Los prefijos propios del repo (`sync/`, `security/`, `purge/`…) se declaran en su configuración con su flujo. [script]
 

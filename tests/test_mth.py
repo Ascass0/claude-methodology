@@ -450,16 +450,19 @@ class EndToEndTests(unittest.TestCase):
     def test_parent_blocked_by_open_child(self):
         self.mth("init")
         cfg_path = self.work / ".claude/methodology.toml"
-        cfg_path.write_text(cfg_path.read_text().replace('test = ""', 'test = "true"'))
+        text = cfg_path.read_text().replace('test = ""', 'test = "true"')
+        no_plans = re.sub(r"(\[plans\]\n(?:#.*\n)*required_for = )\[.*\]", r"\1[]", text)  # no plans here
+        self.assertNotEqual(no_plans, text)
+        cfg_path.write_text(no_plans)
         self.git("add", "-A")
         self.mth("commit", "--type", "chore", "--summary", "set test command", "--body", "Enable tests.")
         self.mth("integrate", "--title", "chore(methodology): adopt claude-methodology", "--summary", "A.")
-        self.mth("branch", "chore", "docs-x")
+        self.mth("branch", "feat", "docs-x")
         (self.work / "docs/x.md").write_text("# X\n")
         self.git("add", "-A")
         self.mth("commit", "--type", "docs", "--summary", "add x guide", "--body", "Guide.")
         self.mth("branch", "docs", "more", "--child")
-        self.git("checkout", "-q", "chore/docs-x")
+        self.git("checkout", "-q", "feat/docs-x")
         out = self.mth("integrate", "--title", "docs: add x guide", "--summary", "S.", ok=False)
         self.assertIn("hijas sin integrar", out)
 
