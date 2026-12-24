@@ -25,6 +25,8 @@ Modifica ADR-0021 (puntos 1, 2, 3, 4, 7 y 9) y ADR-0001 (punto 1). Detalle en [S
 - ADR-0021 punto 2: `agree` valida según el formato (general o de rama suelta).
 - ADR-0021 punto 9: los agentes a instalar se declaran y aprueban en el plan general.
 
+Modificado por [ADR-0041](ADR-0041-objetivos-medibles-y-ejecucion-continua-del-plan.md) (formato de los planes).
+
 Modifica PRINCIPLES:
 
 - §9 «Ramas»: «Una feature PUEDE tener hijas» pasa a «Una feature DEBE desarrollarse en hijas; la primera, de documentación».
