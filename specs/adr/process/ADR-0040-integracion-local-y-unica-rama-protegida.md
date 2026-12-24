@@ -21,7 +21,7 @@
 6. A un repo adoptado, `mth` DEBE pedir confirmación una vez antes de quitar la protección de `development`.
 7. `methodology.toml` DEBE declarar el flujo aceptado en `flow_model` (entero, 1 si falta; la adopción y la actualización aceptada escriben 2), que `mth update` usa para avisar una sola vez; NO DEBE cambiar el comportamiento.
 
-Modifica ADR-0012 (punto 3, `mth integrate` y la vuelta a `development` de `mth release`) y ADR-0035 (punto 3, `mth integrate` y vuelta a `development`). Detalle en [SPEC-0039](../../features/SPEC-0039-integracion-local-y-unica-rama-protegida.md).
+Modifica ADR-0012 (punto 3, `mth integrate` y la vuelta a `development` de `mth release`) y ADR-0035 (punto 3, `mth integrate` y vuelta a `development`); también ADR-0022 (punto 3: las CI generadas se disparan en la rama de integración configurada). Detalle en [SPEC-0039](../../features/SPEC-0039-integracion-local-y-unica-rama-protegida.md).
 
 Modifica PRINCIPLES:
 
