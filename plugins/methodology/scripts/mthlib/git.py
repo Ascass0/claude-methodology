@@ -25,6 +25,8 @@ def _message_file(message: str) -> Iterator[str]:
     finally:
         Path(fh.name).unlink(missing_ok=True)
 
+REMOTE_TIMEOUT = 300  # seconds for a fetch or a push
+
 
 class Git:
     """Git operations rooted at a working tree.
@@ -337,10 +339,18 @@ class Git:
         return {raw[i] for i in range(0, len(raw) - 2, 3) if raw[i + 2] == "unset"}
 
     # -- mutations ----------------------------------------------------------
+    def _remote_command(self, *args: str) -> None:
+        """A git call that talks to the remote, with a time limit.
+
+        Raises:
+            MthError: It fails or does not answer in time (``CommandTimeout``).
+        """
+        run(["git", *args], cwd=self.root, timeout=REMOTE_TIMEOUT)
+
     def fetch(self) -> None:
         if not self.has_remote():
             raise MthError(f"El repositorio no tiene el remoto '{self.remote}'.")
-        self.out("fetch", "--prune", "--tags", self.remote)
+        self._remote_command("fetch", "--prune", "--tags", self.remote)
 
     def checkout_synced(self, branch: str) -> None:
         """Check out ``branch`` and fast-forward it to its remote counterpart."""
@@ -354,11 +364,11 @@ class Git:
             self.out("checkout", "-b", branch, "--track", f"{self.remote}/{branch}")
 
     def push(self, branch: str) -> None:
-        self.out("push", "-u", self.remote, branch)
+        self._remote_command("push", "-u", self.remote, branch)
 
     def delete_branch(self, branch: str) -> None:
         """Delete ``branch`` locally and on the remote. Its commits survive in merges."""
         if self.remote_has(branch):
-            self.out("push", self.remote, "--delete", branch)
+            self._remote_command("push", self.remote, "--delete", branch)
         if self.local_has(branch):
             self.out("branch", "-D", branch)

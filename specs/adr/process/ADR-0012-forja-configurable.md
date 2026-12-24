@@ -26,7 +26,7 @@
 
 Modifica ADR-0011 (punto 2). Modificado por [ADR-0035](ADR-0035-soporte-de-gitlab-con-glab.md) (puntos 3 y 5): con `gitlab`, `mth` usa `glab`; el camino manual queda para `none`. Detalle en [SPEC-0016](../../features/SPEC-0016-forja-configurable.md).
 
-Modificado por [ADR-0040](ADR-0040-integracion-local-y-unica-rama-protegida.md) (punto 3): `mth integrate` fusiona en `development` sin MR.
+Modificado por [ADR-0040](ADR-0040-integracion-local-y-unica-rama-protegida.md) (punto 3): `mth integrate` fusiona en `development` sin MR y la vuelta a `development` de `mth release` la hace `mth`.
 
 ## Rechazado
 

@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Iterator
 
 from . import branches, objectives, planfmt, planflow, plans
+from .agent_guard import redact
 from .errors import MthError
 from .log import say
 from .proc import run_check
@@ -129,6 +130,7 @@ def run_goals(ctx: Ctx, path: Path, text: str, branch: str) -> list[tuple[str, s
         blocked = guard.violation(command, protected, branch) or guard.confirmation(command, autonomy)
         say(f"· {ident}: {command}")
         why = f"el guard lo bloquea: {blocked}" if blocked else run_check(command, ctx.root, CHECK_TIMEOUT)
+        why = why and redact(why)
         ctx.tracer.event("plan.goal", branch=branch, goal=ident, met=why is None, reason=why and why.splitlines()[0])
         results.append((ident, goal, why))
     return results

@@ -127,9 +127,11 @@ def _invocations(command: str):
 def _unprotects(command: str) -> bool:
     """Whether the protection of the integration branch is being removed (SPEC-0039/AC-15).
 
-    Matched as text: a glued redirection or ``bash -c`` would hide the flag from the tokens.
+    Matched as text (a glued redirection or ``bash -c`` hides it from the tokens) and as tokens (quotes or
+    backslashes hide it from the text).
     """
-    return "--unprotect-development" in command.replace("\\\n", "")
+    flag = "--unprotect-development"
+    return flag in command.replace("\\\n", "") or any(flag in token for s in _segments(command) for token in _clean_tokens(s))
 
 
 def confirmation(command: str, autonomy: str) -> str | None:

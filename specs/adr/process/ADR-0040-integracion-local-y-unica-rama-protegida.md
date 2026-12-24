@@ -19,8 +19,9 @@
 4. `mth` NO DEBE integrar en `development` con su CI en rojo, salvo una `fix/` suelta; si exige CI y no puede saber su estado, NO DEBE integrar. La vuelta desde `main` y su rama `chore/` quedan exentas de ambos.
 5. Con `forge = none`, `mth` DEBE integrar en `development` y avisar de que no comprueba CI; el camino a `main` sigue manual.
 6. A un repo adoptado, `mth` DEBE pedir confirmación una vez antes de quitar la protección de `development`.
+7. `methodology.toml` DEBE declarar el flujo aceptado en `flow_model` (entero, 1 si falta; la adopción y la actualización aceptada escriben 2), que `mth update` usa para avisar una sola vez; NO DEBE cambiar el comportamiento.
 
-Modifica ADR-0012 (punto 3, `mth integrate`) y ADR-0035 (punto 3, `mth integrate` y vuelta a `development`). Detalle en [SPEC-0039](../../features/SPEC-0039-integracion-local-y-unica-rama-protegida.md).
+Modifica ADR-0012 (punto 3, `mth integrate` y la vuelta a `development` de `mth release`) y ADR-0035 (punto 3, `mth integrate` y vuelta a `development`). Detalle en [SPEC-0039](../../features/SPEC-0039-integracion-local-y-unica-rama-protegida.md).
 
 Modifica PRINCIPLES:
 
@@ -34,6 +35,7 @@ Modifica PRINCIPLES:
 
 - PR sin espera de CI: mantiene el ruido sin aportar control.
 - Solo avisar con `development` en rojo: los fallos se acumulan hasta la versión.
+- Deducir el flujo aceptado de la versión del plugin o del estado de la forja: no distingue un repo informado de uno que no lo está.
 - Quitar la protección sin preguntar: relaja un control sin que la persona lo sepa.
 
 ## Consecuencias

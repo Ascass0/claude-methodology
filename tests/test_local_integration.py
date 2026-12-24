@@ -61,6 +61,10 @@ class RepoCase(unittest.TestCase):
         self.git("push", "-q", "-u", "origin", name)
         return self.git("rev-parse", "HEAD")
 
+    def merge(self, verified: str | None = None) -> None:
+        integration.merge_branch(self.ctx, "chore/tidy", "development", "chore: tidy\n",
+                                 verified or self.git("rev-parse", "chore/tidy"))
+
     def advance_remote(self, branch: str) -> str:
         """Somebody else pushes to ``branch`` without this clone fetching it."""
         other = self.tmp / "other"
@@ -79,7 +83,7 @@ class MergeBranchTests(RepoCase):
         head = self.work_branch()
         theirs = self.advance_remote("development")
         with self.assertRaises(MthError) as ctx:
-            integration.merge_branch(self.ctx, "chore/tidy", "development", "chore: tidy\n")
+            self.merge()
         self.assertIn("mth sync", ctx.exception.hint)
         self.assertEqual(self.git("rev-parse", "development"), theirs)
         self.assertEqual(self.git("rev-parse", "chore/tidy"), head)
@@ -93,7 +97,7 @@ class MergeBranchTests(RepoCase):
         hook.write_text("#!/bin/sh\necho 'GH006: Protected branch update failed' >&2\nexit 1\n")
         hook.chmod(0o755)
         with self.assertRaises(MthError) as ctx:
-            integration.merge_branch(self.ctx, "chore/tidy", "development", "chore: tidy\n")
+            self.merge()
         self.assertIn("protegida", ctx.exception.message)
         self.assertNotIn("mth sync", ctx.exception.hint)
         self.assertEqual(self.git("rev-parse", "development"), before)
@@ -109,12 +113,31 @@ class MergeBranchTests(RepoCase):
         merged = self.git("rev-parse", "HEAD")
         integration.resume_interrupted(SimpleNamespace(git=self.ctx.git, cfg=Config(root=self.work, data=_merge(DEFAULTS, {}))))
         self.assertEqual(self.git("branch", "--show-current"), "chore/tidy")
-        integration.merge_branch(self.ctx, "chore/tidy", "development", "chore: tidy\n")
+        self.merge()
         self.assertEqual(self.git("rev-parse", "origin/development"), merged)
         self.assertEqual(self.git("rev-parse", "origin/development^1", ), before)
         self.assertEqual(self.git("rev-parse", "origin/development^2"), head)
         self.assertEqual(self.git("branch", "--list", "chore/tidy"), "")
 
+
+    def test_a_commit_added_while_the_gates_ran_is_not_published(self):
+        # verifies: SPEC-0039/FM-15
+        verified = self.work_branch()
+        self.commit("late.txt", "l")
+        before = self.git("rev-parse", "origin/development")
+        with self.assertRaisesRegex(MthError, "ha cambiado"):
+            self.merge(verified)
+        self.assertEqual(self.git("ls-remote", "origin", "development").split()[0], before)
+
+    def test_a_target_that_advanced_while_the_gates_ran_is_not_merged(self):
+        # verifies: SPEC-0039/FM-15
+        head = self.work_branch()
+        theirs = self.advance_remote("development")
+        self.git("fetch", "-q")  # an editor or another session refreshed the remote ref
+        with self.assertRaisesRegex(MthError, "ha avanzado"):
+            self.merge(head)
+        self.assertEqual(self.git("ls-remote", "origin", "development").split()[0], theirs)
+        self.assertEqual(self.git("branch", "--show-current"), "chore/tidy")
 
 class GuardTests(RepoCase):
     def release_into_main(self) -> None:
@@ -154,7 +177,7 @@ class GuardTests(RepoCase):
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "chore: tidy")
         with self.assertRaises(MthError) as ctx:
-            integration.merge_branch(self.ctx, "chore/tidy", "development", "chore: tidy\n")
+            self.merge()
         self.assertEqual(self.git("ls-remote", "--heads", "origin", "development").split()[0], before)
         self.assertIn("git checkout development && git reset --keep", ctx.exception.hint)  # not on the work branch
 
@@ -163,7 +186,7 @@ class GuardTests(RepoCase):
         self.work_branch()
         self.git("checkout", "-q", "development")
         self.git("merge", "-q", "--no-ff", "-m", "chore: typed by hand", "chore/tidy")
-        integration.merge_branch(self.ctx, "chore/tidy", "development", "chore: tidy\n")
+        self.merge()
         self.assertEqual(self.git("log", "-1", "--format=%s", "origin/development"), "chore: tidy")
 
     def test_a_way_back_that_git_cannot_compare_says_so_and_publishes_nothing(self):
@@ -202,7 +225,7 @@ class GuardTests(RepoCase):
             return real(*args, timeout=timeout)
 
         with mock.patch.object(self.ctx.git, "try_run", side_effect=slow), self.assertRaises(MthError):
-            integration.merge_branch(self.ctx, "chore/tidy", "development", "chore: tidy\n")
+            self.merge()
         self.assertEqual(self.git("rev-parse", "development"), before)
         self.assertEqual(self.git("rev-parse", "chore/tidy"), head)
 
@@ -213,7 +236,7 @@ class GuardTests(RepoCase):
             return done
 
         with mock.patch.object(self.ctx.git, "try_run", side_effect=lost_answer):
-            integration.merge_branch(self.ctx, "chore/tidy", "development", "chore: tidy\n")
+            self.merge()
         self.git("merge-base", "--is-ancestor", head, "origin/development")
 
     def test_a_server_refusal_that_is_not_protection_never_advises_removing_it(self):
@@ -223,7 +246,7 @@ class GuardTests(RepoCase):
         hook.write_text("#!/bin/sh\necho 'GH013: push cannot contain secrets (ruleset)' >&2\nexit 1\n")
         hook.chmod(0o755)
         with self.assertRaises(MthError) as ctx:
-            integration.merge_branch(self.ctx, "chore/tidy", "development", "chore: tidy\n")
+            self.merge()
         self.assertIn("GH013", ctx.exception.message)
         self.assertNotIn("protegida", ctx.exception.message + ctx.exception.hint)
 
@@ -249,6 +272,20 @@ class GuardTests(RepoCase):
         self.assertTrue(integration._is_way_back(self.ctx, "chore/merge-main-v1-0-0"))
         self.commit("feature.txt", "anything")
         self.assertFalse(integration._is_way_back(self.ctx, "chore/merge-main-v1-0-0"))
+
+
+class RemoteLimitTests(RepoCase):
+    def test_every_remote_command_has_a_time_limit(self):
+        # verifies: SPEC-0039/FM-10
+        self.work_branch()
+        g = self.ctx.git
+        for call in (g.fetch, lambda: g.push("chore/tidy"), lambda: g.delete_branch("chore/tidy")):
+            with mock.patch("mthlib.git.run") as run:
+                run.return_value = SimpleNamespace(returncode=0, stdout="origin\n")
+                call()
+            remote = [c for c in run.call_args_list if c.args[0][1] in ("fetch", "push")]
+            self.assertEqual([c.kwargs["timeout"] for c in remote], [300] * len(remote))
+            self.assertTrue(remote)
 
 
 class SecretMessageTests(unittest.TestCase):
