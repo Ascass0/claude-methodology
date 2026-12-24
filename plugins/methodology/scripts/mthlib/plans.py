@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-from . import globs, plan as spec_plan, planflow, planfmt
+from . import globs, objectives, plan as spec_plan, planflow, planfmt, work
 from .errors import MthError
 from .files import atomic_write
 from .planfmt import MAX_BYTES, Problem, raw
@@ -52,6 +52,7 @@ class Plan:
     state: str
     title: str
     branches: tuple[str, ...]
+    paused: str = ""
 
 
 def _header(text: str) -> str:
@@ -80,7 +81,8 @@ def parse(text: str, path: Path) -> Plan:
         raise MthError(f"El plan {path.name} tiene un estado inválido: {state!r}.",
                        hint=f"Estados: {', '.join(STATES)}.")
     return Plan(title.group(1), named.group(2), path, state, title.group(2).strip(),
-                tuple(b for b in _CODE.findall(_field(text, "Rama") or "") if " " not in b))
+                tuple(b for b in _CODE.findall(_field(text, "Rama") or "") if " " not in b),
+                _field(text, "Pausa") or "")
 
 
 @dataclass(frozen=True)
@@ -209,6 +211,11 @@ def find(directory: Path, ident: str) -> Path:
     return found[0]
 
 
+def directory_of(root: Path) -> Path:
+    """Where the plans of the repository at ``root`` live."""
+    return root / work.WORK_DIR / "plans"
+
+
 def listing(directory: Path) -> tuple[list[Plan], list[Path]]:
     """Readable plans, in order, and the files that could not be read."""
     plans: list[Plan] = []
@@ -263,6 +270,10 @@ def transition(path: Path, new: str, today: date | None = None) -> Plan:
                            + "\n".join(f"  - {p}" for p in problems[:30]),
                            hint="Corrige el plan con la persona y vuelve a ejecutar `mth plan agree`.")
         text = _set_field(text, "Acordado con", f"la persona que desarrolla ({(today or date.today()).isoformat()})")
+    if new == "ejecutado" and planflow.looks_general(text) \
+            and (pending := [str(p) for p in objectives.check_general(text)] or objectives.unmet(text)):  # SPEC-0040
+        raise MthError(f"{plan.ident} tiene objetivos sin cumplir: {', '.join(pending)}.",
+                       hint="Anota su evidencia en el Registro de ejecución o usa `mth plan done --abandon`.")
     text = _set_field(text, "Estado", new)
     atomic_write(path, text)
     return parse(text, path)
@@ -286,6 +297,40 @@ def add_branch(path: Path, branch: str) -> Plan:
         text = _set_field(text, "Estado", "en curso")
     atomic_write(path, text)
     return parse(text, path)
+
+
+PAUSE_REASONS = ("contradiccion", "fallos", "irreversible", "cambio-de-plan", "persona")
+
+
+def pause(path: Path, reason: str, why: str) -> Plan:
+    """Stop the continuous execution of a running plan, recording why (SPEC-0040/AC-06).
+
+    Raises:
+        MthError: Unknown reason, empty explanation or the plan is not running.
+    """
+    plan, text = read(path)
+    why = " ".join(why.split())
+    if reason not in PAUSE_REASONS or not why:
+        raise MthError(f"La pausa necesita --reason ({', '.join(PAUSE_REASONS)}) y una explicación.")
+    if plan.state != "en curso":
+        raise MthError(f"{plan.ident} está «{plan.state}»: solo se pausa un plan en curso.")
+    head, sep, body = _without_pause(text).partition("\n## ")
+    text = f"{head.rstrip()}\n- Pausa: {reason} — {why}\n{sep}{body}"
+    atomic_write(path, text)
+    return parse(text, path)
+
+
+def resume(path: Path) -> Plan:
+    """Lift the pause of a plan."""
+    _, text = read(path)
+    text = _without_pause(text)
+    atomic_write(path, text)
+    return parse(text, path)
+
+
+def _without_pause(text: str) -> str:
+    head, sep, body = text.partition("\n## ")
+    return re.sub(r"^- Pausa:.*\n?", "", head, flags=re.MULTILINE) + sep + body
 
 
 # -- gate ---------------------------------------------------------------------

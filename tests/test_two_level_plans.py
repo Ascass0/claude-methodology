@@ -127,7 +127,7 @@ class FlowTests(unittest.TestCase):
         self.commit_file("guide.txt")
         self.mth("integrate", "--title", "docs: add guide", "--summary", "S.")
         self.assertIn("feat-code", self.mth("integrate", "--title", "feat(x): add x", "--summary", "S.", ok=False))
-        path.write_text(path.read_text() + "\nDescartada: `feat-code` — no hace falta\n")
+        path.write_text(path.read_text() + "\nDescartada: `feat-code` — no hace falta\nCumplido: `O-01` — guía\nCumplido: `O-02` — descartado\n")
         self.assertNotIn("Faltan fases", self.mth("integrate", "--title", "docs(x): add x", "--summary", "S."))
 
     def test_a_fix_needs_a_plan_but_no_agreement(self):

@@ -54,6 +54,15 @@ def table(rows: list[tuple[int, str]]) -> tuple[list[str], list[tuple[int, list[
     return cells(lines[0][1]), [(n, cells(s)) for n, s in lines[2:]]
 
 
+def damaged_table(rows: list[tuple[int, str]]) -> int | None:
+    """Line where a table would lose rows in silence (no separator, or a row without leading bar); else ``None``."""
+    lines = [(n, s.strip()) for n, s in rows if "|" in s]
+    loose = next((n for n, s in lines if not s.startswith("|")), None)
+    if loose is None and len(lines) > 1 and set(lines[1][1]) - set("|-: "):
+        return lines[1][0]
+    return loose
+
+
 def section_problems(sections: dict, expected: tuple[str, ...]) -> list[Problem]:
     """Missing sections of ``expected``, or a single problem if they are out of order."""
     problems = [Problem(0, f"falta la sección «{name}»") for name in expected if name not in sections]

@@ -36,6 +36,13 @@ Algo.
 
 1. Hecho.
 
+## Objetivos
+
+| ID | Fase | Objetivo funcional | Se comprueba con |
+|---|---|---|---|
+| O-01 | 1 | Hay guía | La guía |
+| O-02 | 2 | Hay código | Los tests |
+
 ## Fases
 
 | Fase | Rama hija | Objetivo | Completa cuando |
@@ -68,6 +75,7 @@ def fill(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
     for name in ("Objetivo", "Pruebas", "Commits previstos"):
         text = text.replace(f"## {name}\n", f"## {name}\n\nAlgo.\n")
+    text = text.replace("| Comprobación |\n|---|---|---|\n", "| Comprobación |\n|---|---|---|\n| B-01 | Algo | `true` |\n")
     path.write_text(text.replace("|---|---|---|---|---|---|\n", "|---|---|---|---|---|---|\n| T-01 | 1 | `a.txt` | AC-01 |  | Hecho |\n"), encoding="utf-8")
 
 
