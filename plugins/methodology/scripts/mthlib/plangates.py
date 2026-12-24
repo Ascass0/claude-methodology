@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Iterator
 
-from . import branches, objectives, planflow, plans
+from . import branches, objectives, planfmt, planflow, plans
 from .errors import MthError
 from .log import say
 from .proc import run_check
@@ -69,7 +69,7 @@ def general_plan(ctx: Ctx, info: branches.BranchInfo) -> tuple[Path, str] | None
     if not planflow.looks_general(text):
         return None
     if problems := planflow.check_phases(text):  # SPEC-0037/FM-05
-        raise MthError(f"La tabla de fases de {plan.path.name} no sirve:\n" + "\n".join(f"  - {p}" for p in problems[:30]),
+        raise MthError(f"La tabla de fases de {plan.path.name} no sirve:\n" + planfmt.listing(problems),
                        hint="Corrígela antes de seguir.")
     return plan.path, text
 
@@ -119,7 +119,7 @@ def run_goals(ctx: Ctx, path: Path, text: str, branch: str) -> list[tuple[str, s
     """
     require_local(ctx, path)
     if problems := objectives.check_branch(text):
-        raise MthError("Los objetivos de la rama no sirven:\n" + "\n".join(f"  - {p}" for p in problems[:30]),
+        raise MthError("Los objetivos de la rama no sirven:\n" + planfmt.listing(problems),
                        hint="Complétalos en el plan de la rama.")
     from . import guard  # lazy: only running checks needs it (SPEC-0031)
     protected, autonomy = {ctx.cfg.main, ctx.cfg.development}, ctx.cfg["autonomy"]["level"]
@@ -160,7 +160,7 @@ def require_objectives(ctx: Ctx, info: branches.BranchInfo, branch: str) -> None
                                hint="Una comprobación solo comprueba: corrígela y revisa los cambios que ha dejado.")
         if not info.is_child and (general := general_plan(ctx, info)) is not None:
             if problems := objectives.check_general(general[1]):
-                raise MthError("Los objetivos del plan general no sirven:\n" + "\n".join(f"  - {p}" for p in problems[:30]))
+                raise MthError("Los objetivos del plan general no sirven:\n" + planfmt.listing(problems))
             if pending := objectives.unmet(general[1]):
                 raise MthError(f"Objetivos sin cumplir: {', '.join(pending)}.",
                                hint="Anota en el Registro de ejecución «Cumplido: `O-NN` — evidencia».")

@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from .plangates import general_plan, integrated, plans_dir, require_objectives, traced
-from . import branches, changelog, commits, forge, globs, integration, limits, planflow, plans, ready, releaseplan, review, reviewscope, secretgate, versions, work
+from . import branches, changelog, commits, forge, globs, integration, limits, planflow, planfmt, plans, ready, releaseplan, review, reviewscope, secretgate, versions, work
 from .config import Config
 from .errors import MthError
 from .files import atomic_write
@@ -444,7 +444,7 @@ def start(ctx: Ctx, kind: str, slug: str, child: bool, spec: str | None, plan: s
     if kind in cfg["changes"]["required_for"] and not general:
         _write_fragment(ctx, info, refs)
     g.push(name)
-    ctx.tracer.event("branch.start", branch=name, base=base, spec=spec, plan=plan_path.name[:9] if plan_path else None)
+    ctx.tracer.event("branch.start", branch=name, base=base, spec=spec, plan=planfmt.ident_of(plan_path) if plan_path else None)
     say(f"✓ Rama {name} creada desde {base}")
     return name
 
