@@ -9,12 +9,12 @@ import re
 import shlex
 import tempfile
 import unicodedata
-from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
+from .plangates import general_plan, integrated, plans_dir, require_objectives, traced
 from . import branches, changelog, commits, forge, globs, limits, planflow, plans, releaseplan, review, reviewscope, secretgate, versions, work
 from .config import Config
 from .errors import MthError
@@ -203,10 +203,6 @@ def scan_secrets(ctx: Ctx, history: bool, accept: bool, staged: bool = False) ->
     say("✓ Sin secretos nuevos")
 
 
-def plans_dir(ctx: Ctx) -> Path:
-    return ctx.root / work.WORK_DIR / "plans"
-
-
 def _gate_plan(ctx: Ctx, info: branches.BranchInfo) -> None:
     """ADR-0021: a branch of a required kind needs a running plan that lists its top-level branch."""
     if info.kind in ctx.cfg["plans"]["required_for"]:
@@ -372,7 +368,7 @@ def start(ctx: Ctx, kind: str, slug: str, child: bool, spec: str | None, plan: s
         refs.append(spec)
     if g.remote_has(name) or g.local_has(name):
         raise MthError(f"La rama {name} ya existe.")
-    with _traced(ctx, name, "branch"):
+    with traced(ctx, name, "branch"):
         plan_path = plans.for_start(plans_dir(ctx), plan, kind) if plan or kind in cfg["plans"]["required_for"] else None
     # SPEC-0037/AC-02: with required plans a feat only starts from a general one (``for_start`` checks it)
     general = kind == "feat" and "feat" in cfg["plans"]["required_for"]
@@ -409,9 +405,9 @@ def _start_child(ctx: Ctx, kind: str, slug: str) -> str:
     child_info = branches.parse(name, cfg)
     if g.remote_has(parent) and not g.is_ancestor(g.remote_ref(parent), "HEAD"):
         raise MthError(f"{parent} está por detrás de {g.remote}.", hint=f"git merge --ff-only {g.remote_ref(parent)}")
-    with _traced(ctx, name, "branch"):
-        general = _general_plan(ctx, info)
-        first = planflow.check_child(general[0], general[1], f"{kind}-{slug}", _integrated(ctx, info)) if general else None
+    with traced(ctx, name, "branch"):
+        general = general_plan(ctx, info)
+        first = planflow.check_child(general[0], general[1], f"{kind}-{slug}", integrated(ctx, info)) if general else None
     g.out("checkout", "-b", name)
     fragment = ctx.path("changes") / branches.fragment_name(child_info)
     if f"{kind}-{slug}" == first and "feat" in cfg["changes"]["required_for"] and not fragment.exists():
@@ -422,30 +418,11 @@ def _start_child(ctx: Ctx, kind: str, slug: str) -> str:
     return name
 
 
-@contextmanager
-def _traced(ctx: Ctx, branch: str, operation: str) -> Iterator[None]:
-    """Leave a ``plan.denied`` event when a gate of the two-level plans rejects ``operation``."""
-    try:
-        yield
-    except MthError as error:
-        ctx.tracer.event("plan.denied", branch=branch, operation=operation, reason=error.message.splitlines()[0])
-        raise
-
-
 def _closing_sync(ctx: Ctx) -> bool:
     """Whether a merge of ``development`` is being concluded (what ``mth sync`` leaves after conflicts)."""
     g = ctx.git
     return g.ok("rev-parse", "--verify", "--quiet", "MERGE_HEAD") \
         and g.is_ancestor("MERGE_HEAD", g.remote_ref(ctx.cfg.development))
-
-
-def _integrated(ctx: Ctx, info: branches.BranchInfo) -> list[str]:
-    g = ctx.git
-    parent = g.remote_ref(info.top)
-    if not g.ok("rev-parse", "--verify", "--quiet", parent):
-        return []
-    log = g.out("log", "--merges", "--format=%x00%B", f"{g.remote_ref(ctx.cfg.development)}..{parent}")
-    return planflow.integrated_children(log, info.top)
 
 
 def _write_fragment(ctx: Ctx, info: branches.BranchInfo, refs: list[str]) -> None:
@@ -457,30 +434,6 @@ def _write_fragment(ctx: Ctx, info: branches.BranchInfo, refs: list[str]) -> Non
     except OSError as error:
         raise MthError(f"No se pudo crear el fragmento {frag_path.name}: {error}.") from error
     say(f"· Fragmento creado: {frag_path.relative_to(ctx.root)} (complétalo antes de integrar)")
-
-
-def _general_plan(ctx: Ctx, info: branches.BranchInfo) -> tuple[Path, str] | None:
-    """The general plan that gates the feature of ``info``; ``None`` if plans are not required or it has an older one.
-
-    Raises:
-        MthError: No running plan lists the branch, or its phases are unusable: the gates deny instead of opening.
-    """
-    if "feat" != info.kind or "feat" not in ctx.cfg["plans"]["required_for"]:
-        return None
-    found, broken = plans.listing(plans_dir(ctx))
-    plan = plans.running_for(found, info.top)
-    if plan is None:
-        if broken:  # SPEC-0037/FM-04: an unreadable plan may be the one that gates this branch
-            raise MthError(f"Planes ilegibles: {', '.join(p.name for p in broken)}.", hint="Corrígelos antes de seguir.")
-        raise MthError(f"Ningún plan en curso lista la rama {info.top}.",
-                       hint="Recupera su plan en .work/plans/ con estado «en curso» y la rama en «Rama:».")
-    text = plans.raw(plan.path)
-    if not planflow.looks_general(text):
-        return None
-    if problems := planflow.check_phases(text):  # SPEC-0037/FM-05
-        raise MthError(f"La tabla de fases de {plan.path.name} no sirve:\n" + "\n".join(f"  - {p}" for p in problems[:30]),
-                       hint="Corrígela antes de seguir.")
-    return plan.path, text
 
 
 # -- commit -------------------------------------------------------------------
@@ -528,8 +481,8 @@ def commit(ctx: Ctx, ctype: str, scope: str | None, summary: str, body: str,
     except MthError:
         info = None  # a branch outside the model has no plan gate
     if info and not info.is_child and not _closing_sync(ctx):
-        with _traced(ctx, branch, "commit"):
-            if _general_plan(ctx, info):  # SPEC-0037/AC-11; concluding a merge of development is allowed
+        with traced(ctx, branch, "commit"):
+            if general_plan(ctx, info):  # SPEC-0037/AC-11; concluding a merge of development is allowed
                 raise MthError(f"{branch} es una rama padre: no recibe commits propios.", hint="Trabaja en una rama hija.")
     if not g.has_staged():
         raise MthError("No hay cambios en el área de preparación.",
@@ -606,9 +559,9 @@ def integrate(ctx: Ctx, title: str, summary: str) -> None:
     if not info.is_child:
         _require_no_children(ctx, branch)
     _gate_plan(ctx, info)
-    with _traced(ctx, branch, "integrate"):
-        general = None if info.is_child else _general_plan(ctx, info)
-        if general and (pending := planflow.pending_phases(general[1], _integrated(ctx, info))):  # SPEC-0037/AC-06
+    with traced(ctx, branch, "integrate"):
+        general = None if info.is_child else general_plan(ctx, info)
+        if general and (pending := planflow.pending_phases(general[1], integrated(ctx, info))):  # SPEC-0037/AC-06
             raise MthError(f"Faltan fases del plan general: {', '.join(pending)}.",
                            hint="Intégralas o anota en el Registro de ejecución «Descartada: `rama` — motivo».")
     found = _gate_commits(ctx, f"{g.remote_ref(target)}..HEAD")
@@ -619,6 +572,7 @@ def integrate(ctx: Ctx, title: str, summary: str) -> None:
     _gate_secrets(ctx, f"{g.remote_ref(target)}..HEAD")
     reviews = _review(ctx, info, branch)
     tests = _gate_tests(ctx)
+    require_objectives(ctx, info, branch)
 
     g.push(branch)
     refs = list(dict.fromkeys((frag.refs if frag else []) + [r for _, m in found for r in commits.refs_of(m)]))
@@ -910,6 +864,7 @@ def hotfix_finish(ctx: Ctx) -> None:
         _gate_trace(ctx)
         _review(ctx, info, branch)
         _gate_tests(ctx)
+        require_objectives(ctx, info, branch)
         version = changelog.next_version(g.latest_version(cfg.tag_prefix), "patch")
         _apply_release(ctx, version, [frag])
         g.push(branch)

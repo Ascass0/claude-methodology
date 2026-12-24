@@ -22,11 +22,21 @@ Principios: `mth principles planificar` antes de empezar.
 
 | Plan | Se crea con | Contiene | Aprobación |
 |---|---|---|---|
-| General (`feat/`) | `mth plan new <slug>` | Objetivo, decisiones, fases (ramas hijas; la 1, `docs-…`), agentes a instalar. Sin tareas ni ficheros | La persona (`mth plan agree`), tras resolver sus preguntas en formulario |
-| De una hija | `mth plan child PLAN-NNNN <tipo>-<slug>` | Objetivo, tareas, pruebas, commits previstos | Ninguna: lo escribes tú antes de crear la rama |
+| General (`feat/`) | `mth plan new <slug>` | Idea, decisiones, objetivos funcionales, fases (ramas hijas; la 1, `docs-…`), agentes a instalar. Sin tareas ni ficheros | La persona (`mth plan agree`), tras resolver sus preguntas en formulario |
+| De una hija | `mth plan child PLAN-NNNN <tipo>-<slug>` | Objetivo, objetivos con comprobación, tareas, pruebas, commits previstos | Ninguna: lo escribes tú antes de crear la rama |
 | De una `fix/` o `hotfix/` suelta | `mth plan new <slug> --single` | Lo mismo | `fix/`: ninguna; `hotfix/`: la persona |
 
-Con el plan general acordado no se pregunta si continuar: se desarrolla hija tras hija hasta cumplir sus objetivos. Solo se vuelve a la persona si hay que cambiar el objetivo o una decisión del plan.
+Con el plan general acordado no se pregunta si continuar: se desarrolla hija tras hija hasta cumplir sus objetivos. Solo se para por los motivos de `mth plan pause` (abajo).
+
+## Objetivos medibles
+
+| Plan | Tabla `## Objetivos` | Se cumple |
+|---|---|---|
+| General | `ID` (`O-NN`), `Fase`, `Objetivo funcional`, `Se comprueba con`; al menos uno por fase | Al anotar en el Registro de ejecución ``Cumplido: `O-NN` — evidencia`` |
+| De rama | `ID` (`B-NN`), `Objetivo`, `Comprobación` (comando entre comillas invertidas) | Cuando el comando termina con código 0 (`mth plan goals`) |
+
+- Sin sus objetivos cumplidos, la rama no se integra ni el plan general se cierra.
+- Con el plan en curso, el hook `Stop` impide terminar el turno. Para parar: `mth plan pause PLAN-NNNN --reason contradiccion|fallos|irreversible|cambio-de-plan|persona "<motivo>"`; para seguir, `mth plan resume`.
 
 ## Pasos
 

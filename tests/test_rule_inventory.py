@@ -153,6 +153,7 @@ PRINCIPLES = {
         ("`autonomy.level = full`", None),
         ("Una confirmación rechazada NO DEBE sortearse por otra vía", HOOK),
         ("no se integra con tests en rojo", SCRIPT),
+        ("Con un plan acordado NO DEBE preguntarse si se continúa", HOOK),
         ("Se DEBE detener el trabajo y avisar solo si", None),
         ("dos specs o principios se contradicen", None),
         ("un gate falla tres veces seguidas por la misma causa", None),

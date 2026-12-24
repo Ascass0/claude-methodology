@@ -9,13 +9,13 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from . import branches, planfmt
+from . import branches, objectives, planfmt
 from .errors import MthError
 from .files import atomic_write
 
-GENERAL_SECTIONS = ("Idea", "Decisiones acordadas", "Fases", "Agentes a instalar", "Fuera de alcance",
+GENERAL_SECTIONS = ("Idea", "Decisiones acordadas", "Objetivos", "Fases", "Agentes a instalar", "Fuera de alcance",
                     "Riesgos", "Preguntas abiertas", "Registro de ejecución")
-BRANCH_SECTIONS = ("Objetivo", "Tareas", "Pruebas", "Commits previstos", "Desviaciones")
+BRANCH_SECTIONS = ("Objetivo", "Objetivos", "Tareas", "Pruebas", "Commits previstos", "Desviaciones")
 PHASE_COLUMNS = ("Fase", "Rama hija", "Objetivo", "Completa cuando")
 TASK_COLUMNS = ("Tarea", "Oleada", "Ficheros", "Criterios", "Modelo", "Hecho cuando")
 
@@ -32,6 +32,11 @@ GENERAL_TEMPLATE = """# {ident} · {title}
 ## Idea
 
 ## Decisiones acordadas
+
+## Objetivos
+
+| ID | Fase | Objetivo funcional | Se comprueba con |
+|---|---|---|---|
 
 ## Fases
 
@@ -52,6 +57,11 @@ Ninguno.
 """
 _BRANCH_BODY = """
 ## Objetivo
+
+## Objetivos
+
+| ID | Objetivo | Comprobación |
+|---|---|---|
 
 ## Tareas
 
@@ -99,15 +109,20 @@ def looks_general(text: str) -> bool:
     return is_general(text) or ("Agentes a instalar" in found and "Tareas" not in found)
 
 
+def is_older_format(text: str) -> bool:
+    """A plan of before the two levels, recognised by what it has: tasks, or the phases of a roadmap."""
+    found = planfmt.sections(text)
+    return "Idea" in found and ("Tareas" in found or ("Fases" in found and "Agentes a instalar" not in found))
+
+
 def check_phases(text: str) -> list[planfmt.Problem]:
     """Every problem of the ``Fases`` table: columns, separator, rows, names and documentation first."""
     start, rows = planfmt.sections(text).get("Fases", (0, []))
-    if loose := [n for n, s in rows if "|" in s and not s.strip().startswith("|")]:  # it would drop a phase in silence
-        return [planfmt.Problem(loose[0], "fila de fase sin la barra inicial")]
-    lines = [s.strip() for _, s in rows if s.strip().startswith("|")]
     header, body = planfmt.table(rows)
-    if tuple(header) != PHASE_COLUMNS or set(lines[1]) - set("|-: "):
-        return [planfmt.Problem(start, "la tabla de fases debe tener separador y las columnas: " + " | ".join(PHASE_COLUMNS))]
+    if (bad := planfmt.damaged_table(rows)) is not None:
+        return [planfmt.Problem(bad, "la tabla de fases está dañada (falta el separador o una barra inicial)")]
+    if tuple(header) != PHASE_COLUMNS:
+        return [planfmt.Problem(start, "la tabla de fases debe tener las columnas: " + " | ".join(PHASE_COLUMNS))]
     problems = [planfmt.Problem(n, "fila de fase con columnas de más o de menos") for n, cells in body
                 if len(cells) != len(PHASE_COLUMNS)]
     if problems:
@@ -129,6 +144,8 @@ def check_general(text: str) -> list[planfmt.Problem]:
         problems += planfmt.question_problems(*found["Preguntas abiertas"])
     if "Tareas" in found:
         problems.append(planfmt.Problem(found["Tareas"][0], "un plan general no lleva tareas: van en el plan de cada rama"))
+    if "Objetivos" in found:
+        problems += objectives.check_general(text)
     return problems + (check_phases(text) if "Fases" in found else [])
 
 
@@ -146,6 +163,8 @@ def check_branch(text: str) -> list[planfmt.Problem]:
             problems.append(planfmt.Problem(start, "la tabla de tareas debe tener las columnas: " + " | ".join(TASK_COLUMNS)))
         elif not body:
             problems.append(planfmt.Problem(start, "el plan no tiene tareas"))
+    if "Objetivos" in sections:
+        problems += objectives.check_branch(text)
     return problems
 
 
@@ -173,14 +192,15 @@ def create_child(plan_path: Path, name: str) -> Path:
         raise MthError(f"{ident} no es un plan general: no tiene hijas.")
     folder = child_plan_dir(plan_path)
     folder.mkdir(parents=True, exist_ok=True)
-    if existing := _child_plan(plan_path, name):
+    if existing := child_plan(plan_path, name):
         raise MthError(f"Ya existe el plan de {name}: {existing.name}.")
     path = folder / f"{len(list(folder.glob('*.md'))) + 1:02d}-{name}.md"
     atomic_write(path, f"# {ident} · {name}\n" + _BRANCH_BODY)
     return path
 
 
-def _child_plan(plan_path: Path, name: str) -> Path | None:
+def child_plan(plan_path: Path, name: str) -> Path | None:
+    """The branch plan of the child ``name``, if it has one."""
     pattern = re.compile(rf"^\d{{2}}-{re.escape(name)}\.md$")
     return next((p for p in sorted(child_plan_dir(plan_path).glob("*.md")) if pattern.match(p.name)), None)
 
@@ -224,7 +244,7 @@ def check_child(plan_path: Path, text: str, name: str, done: list[str]) -> str:
     first = phases(text)[0]
     if name != first and first not in done:
         raise MthError(f"La primera hija es {first}: intégrala antes de crear {name}.")
-    path = _child_plan(plan_path, name)
+    path = child_plan(plan_path, name)
     if path is None:
         raise MthError(f"Falta el plan de la rama {name}.",
                        hint=f"Créalo con `mth plan child {plan_path.name[:9]} {name}` y complétalo.")

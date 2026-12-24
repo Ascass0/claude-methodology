@@ -32,6 +32,7 @@ Solo se te lanza con `model: "opus"`. Si el encargo no declara «Modelo: opus»,
 Si la plantilla tiene la tabla de fases (`Fase | Rama hija | Objetivo | Completa cuando`):
 
 - Cada fase es una rama hija `<tipo>-<slug>`; la primera es de documentación (`docs-…`).
+- «Objetivos»: `O-NN` funcionales y medibles, al menos uno por fase, cada uno con la evidencia que lo demuestra.
 - Describe objetivos a nivel de funcionalidad, comprobables. Sin tareas, ficheros ni diseño de código: van en el plan de cada rama.
 - Las reglas de «Cómo asignas el trabajo» solo sirven aquí para «Agentes a instalar».
 

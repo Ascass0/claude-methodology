@@ -36,6 +36,7 @@ Los planes viven en `.work/`, local: nunca se commitean ni se suben. Lo decidido
 ## Objetivos y continuidad
 
 - Cada plan tiene objetivos medibles: funcionales en el general, comprobables por comando en el de rama.
+- `mth plan goals` ejecuta las comprobaciones; `mth plan pause` y `resume` detienen y reanudan la ejecución continua.
 - Una rama se fusiona solo con los suyos cumplidos.
 - Con el plan general acordado no se pregunta si continuar. Se para solo por contradicción, tres fallos iguales, algo irreversible, cambio del plan o petición de la persona.
 
