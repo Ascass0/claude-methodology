@@ -24,6 +24,8 @@
 
 Modifica la parte de PRINCIPLES §10 que dice «un commit posterior la invalida»: pasa a «un cambio en lo que aporta la rama la invalida». El registro por commit y el cálculo de bloqueantes de [ADR-0009](ADR-0009-el-numero-de-bloqueantes-lo-calcula-mth.md) no cambian. Detalle en [SPEC-0036](../../features/SPEC-0036-reutilizacion-de-revisiones-limpias.md).
 
+Modificado por [ADR-0039](ADR-0039-verificar-antes-de-commitear.md) (puntos 1 a 3): la huella de lo aportado se calcula sobre el árbol de trabajo.
+
 ## Rechazado
 
 - Reutilizar por ancestros (el registro vale mientras su commit sea ancestro del HEAD): un merge de `development` o una reescritura lo rompen, y no dice si lo aportado cambió.

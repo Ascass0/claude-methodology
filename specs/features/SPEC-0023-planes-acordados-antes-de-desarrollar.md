@@ -3,6 +3,7 @@
 - Estado: implementada
 - Fecha: 2026-11-26
 - Formato: compacto
+- Modificada por: [SPEC-0037](SPEC-0037-planes-en-dos-niveles.md) (AC-09 y AC-10: plan general, de rama y sin `agree` en `fix/`)
 - ADRs: [ADR-0021](../adr/process/ADR-0021-planes-acordados-antes-de-desarrollar.md)
 - Sustituye a: —
 
