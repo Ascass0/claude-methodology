@@ -14,14 +14,24 @@ Principios: `mth principles planificar` antes de empezar.
 | Quién | Qué |
 |---|---|
 | Tú (hilo principal) | Reúnes el contexto, lanzas al planificador, presentas el borrador, lo discutes con la persona y ejecutas `mth plan agree` solo con su visto bueno |
-| `planificador` (agente del plugin, siempre Opus) | Redacta el plan con los agentes del catálogo, las oleadas, las dependencias y los agentes que conviene instalar. No puede preguntar: lo que no sabe queda como pregunta abierta |
+| `planificador` (agente del plugin, siempre Opus) | Redacta el plan: fases y agentes a instalar en el general. No puede preguntar: lo que no sabe queda como pregunta abierta |
 | Persona | Decide y da el visto bueno |
 | Orquestador | Después, instala los agentes del catálogo que el plan recomienda y reparte el trabajo apoyándose en el plan |
+
+## Plan general y planes de rama
+
+| Plan | Se crea con | Contiene | Aprobación |
+|---|---|---|---|
+| General (`feat/`) | `mth plan new <slug>` | Objetivo, decisiones, fases (ramas hijas; la 1, `docs-…`), agentes a instalar. Sin tareas ni ficheros | La persona (`mth plan agree`), tras resolver sus preguntas en formulario |
+| De una hija | `mth plan child PLAN-NNNN <tipo>-<slug>` | Objetivo, tareas, pruebas, commits previstos | Ninguna: lo escribes tú antes de crear la rama |
+| De una `fix/` o `hotfix/` suelta | `mth plan new <slug> --single` | Lo mismo | `fix/`: ninguna; `hotfix/`: la persona |
+
+Con el plan general acordado no se pregunta si continuar: se desarrolla hija tras hija hasta cumplir sus objetivos. Solo se vuelve a la persona si hay que cambiar el objetivo o una decisión del plan.
 
 ## Pasos
 
 1. `mth plan list`. Si ya hay un plan acordado o en curso para esta idea, úsalo y salta al paso 8.
-2. `mth plan new <slug> --title "<título>"` crea el plan en `borrador` con la plantilla. El slug: minúsculas, dígitos y guiones.
+2. `mth plan new <slug> --title "<título>"` (con `--single` en `fix/` y `hotfix/`, que no necesitan planificador) crea el plan en `borrador` con la plantilla. El slug: minúsculas, dígitos y guiones.
 3. Lanza al planificador con la herramienta Agent: `subagent_type` `methodology:planificador` y **`model: "opus"` siempre** (no sale de `mth models` ni de la configuración). Encargo, autocontenido (no ve esta conversación):
 
    ```
@@ -38,16 +48,16 @@ Principios: `mth principles planificar` antes de empezar.
 
    No hace falta una discusión previa: si la hubo, inclúyela; si no, el planificador deja lo que falte como preguntas abiertas.
 4. Guarda su respuesta **tal cual** en el fichero del plan. No la retoques para que `agree` pase.
-5. Preséntalo a la persona: tareas por oleada con su agente sugerido, agentes a instalar y preguntas abiertas, con la ruta del fichero. Resuelve las preguntas abiertas con `AskUserQuestion`.
+5. Preséntalo a la persona: objetivo, fases, agentes a instalar y preguntas abiertas, con la ruta del fichero. Resuelve las preguntas abiertas con `AskUserQuestion`.
 6. Itera: si la persona cambia algo, relanza al planificador (mismo encargo más «Correcciones de la persona: …» y el plan actual) y guarda el resultado. Un cambio trivial que la persona dicte lo puedes escribir tú en el fichero.
-7. **Agentes a instalar:** si la sección no está vacía, pregunta a la persona si los aprueba. Los que rechace se quitan del plan (y la tarea que los usaba pasa a otro agente o al hilo principal). Los que apruebe los instala el orquestador (`mth agents add`, oleada 0) al empezar; sin orquestador, los instalas tú.
+7. **Agentes a instalar:** si la sección no está vacía, pregunta a la persona si los aprueba. Los que rechace se quitan del plan. Los que apruebe se instalan (`mth agents add`) al empezar.
 8. Con el visto bueno **explícito** de la persona: `mth plan agree PLAN-NNNN`. Valida el plan y, si falla, devuelve los problemas: corrígelos con la persona. Nunca edites el estado a mano.
 9. Crea la rama con `mth branch <tipo> <slug> --plan PLAN-NNNN` y sigue la skill `mth-develop`. Al terminar el trabajo del plan: `mth plan done PLAN-NNNN` (o `--abandon`).
 
 ## Reglas
 
-- Nada de rama, spec ni código antes del visto bueno de la persona.
+- En una `feat/` o un `hotfix/`, nada de rama, spec ni código antes del visto bueno de la persona.
 - El planificador siempre con `model: "opus"`.
 - El plan cita specs y ADR; ningún documento versionado ni `Refs:` de commit cita un `PLAN-NNNN`.
 - El orquestador anota en el «Registro de ejecución» lo que se hizo y cada desviación con su motivo.
-- Una hoja de ruta (varias fases) usa la sección `Fases`; cada fase tiene después su propio plan.
+- Cada fase del plan general es una rama hija; su plan de rama se escribe justo antes de empezarla.

@@ -124,7 +124,7 @@ PRINCIPLES = {
         ("`main` solo recibe versiones", GITHUB),
         ("`development` integra features terminadas", GITHUB),
         ("Las ramas de trabajo parten de `development`", SCRIPT),
-        ("Una feature PUEDE tener hijas justificadas", SCRIPT),
+        ("Una feature DEBE desarrollarse en hijas", SCRIPT),
         ("Las hijas se integran en su padre", SCRIPT),
         ("Los tests se ejecutan en cada integración", SCRIPT),
         ("`hotfix/` parte de `main`", SCRIPT),

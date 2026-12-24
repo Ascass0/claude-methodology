@@ -10,7 +10,7 @@ description: Crea ramas de trabajo (feat, fix, chore, hotfix, prefijos del repo,
 ## Primer nivel
 
 ```
-mth branch feat <slug> --plan PLAN-NNNN [--spec SPEC-NNNN] # desde development
+mth branch feat <slug> --plan PLAN-NNNN                    # desde development
 mth branch fix <slug> --plan PLAN-NNNN [--spec SPEC-NNNN]  # desde development
 mth branch chore <slug>                   # desde development
 mth branch hotfix <slug> --plan PLAN-NNNN [--spec ...]     # desde main
@@ -23,9 +23,15 @@ Slug: minúsculas, dígitos y guiones (`ephemeral-runner`). Crea la rama sincron
 
 ## Ramas hijas
 
+- Solo cuelgan de una `feat/`.
+- Cada una necesita antes su plan de rama completo (`mth plan child PLAN-NNNN <tipo>-<slug>`).
+- La primera es la de documentación (`docs-…`): hasta integrarla no se crea otra.
+- La padre no recibe commits propios; el fragmento de changelog nace en la hija de documentación.
+- La padre se integra con todas las fases integradas o descartadas en el «Registro de ejecución» (``Descartada: `tipo-slug` — motivo``).
+
 Desde la rama padre: `mth branch fix cleanup-timeout --child` → `feat/ephemeral-runner--fix-cleanup-timeout`.
 
-Tipos: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`. Crea una hija solo si el trabajo es separable y justificable (un subproblema con entidad propia, un fix descubierto durante la feature). Las hijas no llevan fragmento ni revisión propia: se integran en su padre con `mth integrate` y se revisan como parte de ella.
+Tipos: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`. Una feature se desarrolla en hijas: las de las fases del plan general, más un `fix` si aparece. Las hijas no llevan fragmento ni revisión propia: se integran en su padre con `mth integrate` y se revisan como parte de ella.
 
 ## Reglas
 
