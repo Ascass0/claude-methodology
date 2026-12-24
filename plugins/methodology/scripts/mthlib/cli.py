@@ -104,28 +104,33 @@ def _cmd_review(args: argparse.Namespace) -> int:
     from . import branches, review
     from .flow import branch_fingerprint, branch_grouping_warnings, required_reviewers
     ctx = _ctx("review")
-    branch, sha = ctx.git.current_branch(), ctx.git.sha("HEAD")
+    from . import ready
+    branch, tree = ctx.git.current_branch(), ready.tree(ctx.git)  # a review is of the working tree (SPEC-0038)
     agents = ctx.cfg["review"]["agents"]
     if args.action == "record":
         if args.agent not in agents:
             raise MthError(f"'{args.agent}' no está en review.agents ({', '.join(agents) or 'vacío'}).")
         try:
+            if args.tree != tree:  # SPEC-0038/FM-06: what is approved is what the reviewer saw
+                raise review.ReviewError("rejected", "Falta --tree o el árbol ha cambiado desde que se lanzó el revisor.",
+                                         hint="Anota el árbol de `mth review status` antes de lanzar el revisor y pásalo; "
+                                              "si has editado algo, vuelve a revisar.")
             if not args.report:
                 raise review.ReviewError("rejected", "Falta --report <fichero>.",
                                          hint="Guarda el informe literal del revisor en .work/tmp/ y pásalo.")
             parsed = branches.parse(branch, ctx.cfg)
-            fingerprint, why = branch_fingerprint(ctx, parsed) if parsed else (None, None)
+            fingerprint, why = branch_fingerprint(ctx, parsed, tree) if parsed else (None, None)
             if why:
                 warn(f"No se puede calcular la huella de lo que aporta la rama: {why}. Esta revisión no se reutilizará.")
-                ctx.tracer.event("review.fingerprint_unavailable", branch=branch, sha=sha, reason=why)
-            entry = review.record_report(ctx.git.git_dir(), ctx.root, ctx.root / ".work" / "reviews", branch, sha,
+                ctx.tracer.event("review.fingerprint_unavailable", branch=branch, sha=tree, reason=why)
+            entry = review.record_report(ctx.git.git_dir(), ctx.root, ctx.root / ".work" / "reviews", branch, tree,
                                          args.agent, Path(args.report), args.summary, fingerprint)
         except MthError as exc:
-            ctx.tracer.event("review.not_recorded", branch=branch, sha=sha, agent=args.agent,
+            ctx.tracer.event("review.not_recorded", branch=branch, sha=tree, agent=args.agent,
                              stage=getattr(exc, "stage", "unknown"), error=exc.message,
                              orphan=str(getattr(exc, "archived", None) or "") or None)
             raise
-        ctx.tracer.event("review.failed" if entry["status"] == "failed" else "review.record", branch=branch, sha=sha, agent=args.agent, status=entry["status"],
+        ctx.tracer.event("review.failed" if entry["status"] == "failed" else "review.record", branch=branch, sha=tree, agent=args.agent, status=entry["status"],
                          blocking=entry.get("blocking"), attempts=entry["attempts"],
                          reason=entry.get("reason"), failures=entry.get("failures"),
                          previous_status=entry.get("previous_status"))
@@ -138,17 +143,19 @@ def _cmd_review(args: argparse.Namespace) -> int:
                       if stop else
                       "Pide UNA corrección al mismo agente con SendMessage (mismo contexto), indicándole "
                       "este motivo, y registra de nuevo. No lances otro agente desde cero."))
-        say(f"✓ Revisión de {args.agent} registrada para {sha[:8]} ({entry['blocking']} bloqueantes, "
+        say(f"✓ Revisión de {args.agent} registrada para {tree[:8]} ({entry['blocking']} bloqueantes, "
             f"intento {entry['attempts']})")
         return 0
     info = branches.parse(branch, ctx.cfg)
-    needed = required_reviewers(ctx, info) if info else []
-    fingerprint, why = branch_fingerprint(ctx, info) if info and needed else (None, None)
-    found = review.resolve(ctx.git.git_dir(), branch, sha, needed, fingerprint)
+    needed = required_reviewers(ctx, info, tree) if info else []
+    fingerprint, why = branch_fingerprint(ctx, info, tree) if info and needed else (None, None)
+    found = review.resolve(ctx.git.git_dir(), branch, tree, needed, fingerprint)
     if needed and why:
         warn(f"No se reutiliza ninguna revisión anterior: {why}")
     if not needed:
-        say("No se requiere revisión para esta rama (tipo, rama hija o ningún revisor aplica).")
+        say("No se requiere revisión para esta rama (tipo o ningún revisor aplica).")
+    if needed:
+        print(f"Árbol a revisar: {tree}")  # to pass to `review record --tree` once the reviewer has seen it
     for agent in needed:
         r = found.get(agent)
         approved, state = review.describe(r)
@@ -182,13 +189,42 @@ def _plan_tasks(ctx: Ctx, spec_id: str) -> tuple[str, list[plan.Task]]:
     vocab = ctx.cfg.vocab
     if not plan.has_plan(text, vocab):
         raise MthError(f"{spec_id} no tiene sección '## {vocab.plan_section}'.",
-                       hint="Añade el plan a la spec (skill mth-spec) antes de delegar.")
+                       hint="El reparto va en el plan de la rama: `mth plan check PLAN-NNNN` (skill mth-develop).")
     tasks, problems = plan.check(text, ctx.cfg["models"]["ladder"], vocab)
     for p in problems:
         print(f"✗ {rel}:{p.line}: {p.message}")
     if problems:
         raise MthError(f"{len(problems)} errores en el plan de {spec_id}.")
     return rel, tasks
+
+
+def _branch_tasks(ctx: Ctx, ident: str | None) -> tuple[str, str, list[plan.Task]]:
+    """The tasks of the branch plan of the current branch (SPEC-0037).
+
+    Returns:
+        The key its waves are recorded under, its ``PLAN-NNNN`` and the tasks.
+
+    Raises:
+        MthError: The branch has no branch plan, ``ident`` is another plan, or the tasks are not usable.
+    """
+    from . import branches, plangates, planflow
+    branch = ctx.git.current_branch()
+    info = branches.parse(branch, ctx.cfg)
+    with plangates.traced(ctx, branch, "plan"):
+        found = plangates.branch_plan(ctx, info, branch) if info else None
+        if found is None:
+            raise MthError(f"La rama {branch} no tiene un plan de rama en curso con tareas.",
+                           hint="Con una spec antigua: `mth plan check SPEC-NNNN`.")
+        path, text = found
+        key, own = planflow.wave_key(path, info.is_child)
+        if ident and ident != own:
+            raise MthError(f"{ident} no es el plan de la rama {branch} ({own}).")
+        tasks, problems = planflow.branch_tasks(text, ctx.cfg["models"]["ladder"])
+        for p in problems:
+            print(f"✗ {path.relative_to(ctx.root)}:{p.line}: {p.message}")
+        if problems:
+            raise MthError(f"{len(problems)} errores en las tareas de {path.name}.")
+    return key, own, tasks
 
 
 def _model_overrides(values: list[str] | None, wave_tasks: set[str], ladder: list[str]) -> dict[str, str]:
@@ -228,7 +264,7 @@ def _cmd_plan_stats(ctx: Ctx, spec: str | None) -> int:
     return 0
 
 
-AGREED_ACTIONS = ("new", "agree", "list", "show", "done")  # SPEC-0023: plans agreed with the person
+AGREED_ACTIONS = ("new", "child", "agree", "list", "show", "done", "goals", "pause", "resume")  # SPEC-0023: plans agreed with the person
 
 
 def _plan_list(ctx: Ctx) -> int:
@@ -243,9 +279,10 @@ def _plan_list(ctx: Ctx) -> int:
     return 0
 
 
-def _plan_new(ctx: Ctx, slug: str, title: str | None) -> int:
-    from . import flow, plans
-    path = plans.create(flow.plans_dir(ctx), slug, title or slug.replace("-", " ").capitalize())
+def _plan_new(ctx: Ctx, slug: str, title: str | None, single: bool) -> int:
+    from . import flow, planflow, plans
+    template = planflow.SINGLE_TEMPLATE if single else planflow.GENERAL_TEMPLATE
+    path = plans.create(flow.plans_dir(ctx), slug, title or slug.replace("-", " ").capitalize(), template=template)
     say(f"✓ Plan creado: {path.relative_to(ctx.root)} (en borrador; redáctalo con la skill mth-plan)")
     return 0
 
@@ -258,18 +295,47 @@ def _plan_transition(ctx: Ctx, ident: str, state: str) -> int:
     return 0
 
 
+def _plan_goals(ctx: Ctx) -> int:
+    """Run the checks of the plan of the current branch (SPEC-0040)."""
+    from . import branches, plangates
+    branch = ctx.git.current_branch()
+    info = branches.parse(branch, ctx.cfg)
+    found = plangates.branch_plan(ctx, info, branch) if info else None
+    if found is None:
+        raise MthError(f"La rama {branch} no tiene un plan de rama en curso con objetivos.")
+    results = plangates.run_goals(ctx, found[0], found[1], branch)
+    for ident, goal, why in results:
+        say(f"✓ {ident} {goal}" if why is None else f"✗ {ident} {goal}: {why}")
+    return 1 if any(why for _, _, why in results) else 0
+
+
 def _cmd_agreed_plan(ctx: Ctx, args: argparse.Namespace) -> int:
     """The actions of SPEC-0023; ``args.target`` is the slug of ``new`` or the PLAN-NNNN of the others."""
     from . import flow, plans
     action = args.action
     if action == "list":
         return _plan_list(ctx)
+    if action == "goals":
+        return _plan_goals(ctx)
     if not args.target:
         raise MthError(f"plan {action} necesita {'el slug' if action == 'new' else 'el ID del plan (PLAN-NNNN)'}.")
     if action == "new":
-        return _plan_new(ctx, args.target, args.title)
+        return _plan_new(ctx, args.target, args.title, args.single)
+    if action == "child":
+        from . import planflow
+        if not args.task:
+            raise MthError("plan child necesita la rama hija (<tipo>-<slug>).")
+        path = planflow.create_child(plans.find(flow.plans_dir(ctx), args.target), args.task)
+        say(f"✓ Plan de rama creado: {path.relative_to(ctx.root)}")
+        return 0
     if action == "show":
         print(plans.raw(plans.find(flow.plans_dir(ctx), args.target)), end="")
+        return 0
+    if action in ("pause", "resume"):
+        path = plans.find(flow.plans_dir(ctx), args.target)
+        plan = plans.pause(path, args.reason or "", args.task or "") if action == "pause" else plans.resume(path)
+        ctx.tracer.event(f"plan.{action}", plan=plan.ident, reason=args.reason)
+        say(f"✓ {plan.ident} " + (f"en pausa: {plan.paused}" if plan.paused else "reanudado"))
         return 0
     if action == "agree":
         return _plan_transition(ctx, args.target, "acordado")
@@ -284,26 +350,28 @@ def _cmd_plan(args: argparse.Namespace) -> int:
     models = ctx.cfg["models"]
     if args.action == "stats":
         if args.target:
-            raise MthError("plan stats no admite una spec posicional.", hint="Usa --spec SPEC-NNNN.")
+            raise MthError("plan stats no admite una spec posicional.", hint="Usa --spec PLAN-NNNN (o SPEC-NNNN).")
         return _cmd_plan_stats(ctx, args.only_spec)
-    if not args.target:
-        raise MthError(f"plan {args.action} necesita el ID de la spec.")
-    _, tasks = _plan_tasks(ctx, args.target)
+    if args.target and not args.target.startswith("PLAN-"):  # specs of before the two levels (SPEC-0001)
+        key = shown = args.target
+        _, tasks = _plan_tasks(ctx, key)
+    else:
+        key, shown, tasks = _branch_tasks(ctx, args.target)
     if args.action == "check":
         by_wave = plan.waves(tasks)
-        say(f"✓ Plan de {args.target} válido: {len(tasks)} tareas en {len(by_wave)} oleadas")
+        say(f"✓ Plan de {key} válido: {len(tasks)} tareas en {len(by_wave)} oleadas")
         for wave, items in by_wave.items():
             print(f"  Oleada {wave}: " + ", ".join(f"{t.id} ({t.effective_model(models['task'])})" for t in items))
         return 0
     if args.action == "model":
         task = next((t for t in tasks if t.id == args.task), None)
         if task is None:
-            raise MthError(f"{args.task or '(sin tarea)'} no es una tarea del plan de {args.target}.")
+            raise MthError(f"{args.task or '(sin tarea)'} no es una tarea del plan de {key}.")
         model = task.effective_model(models["task"])
         print(plan.next_model(models["ladder"], model) if args.retry else model)
         return 0
     if args.action == "begin":
-        return _plan_begin(ctx, args, tasks)
+        return _plan_begin(ctx, args, tasks, key, shown)
     if args.wave is None or not args.manifest:
         raise MthError("plan verify necesita --wave y al menos un --manifest.")
     in_wave = {t.id: t for t in tasks if t.wave == args.wave}
@@ -315,10 +383,10 @@ def _cmd_plan(args: argparse.Namespace) -> int:
         if m is not None:
             manifests.append(m)
     differing = ctx.git.worktree_changes()
-    begin_hint = f"Regenérala con `mth plan begin {args.target} --wave {args.wave}`."
-    baseline = plan.load_baseline(plan.baseline_path(flow.plans_dir(ctx), args.target, args.wave), begin_hint)
+    begin_hint = f"Regenérala con `mth plan begin {shown} --wave {args.wave}`."
+    baseline = plan.load_baseline(plan.baseline_path(flow.plans_dir(ctx), key, args.wave), begin_hint)
     if baseline is None:
-        warn(f"Sin línea base de la oleada {args.wave}: se verifica contra HEAD (`mth plan begin {args.target} --wave {args.wave}` la crea).")
+        warn(f"Sin línea base de la oleada {args.wave}: se verifica contra HEAD (`mth plan begin {shown} --wave {args.wave}` la crea).")
         changed = differing
     else:
         changed = plan.changed_since(baseline, ctx.root, differing)
@@ -326,30 +394,30 @@ def _cmd_plan(args: argparse.Namespace) -> int:
     errors += result.errors
     for task_id, (outcome, digest) in sorted(result.outcomes.items()):
         model = overrides.get(task_id) or in_wave[task_id].effective_model(models["task"])
-        ctx.tracer.event("plan.task", spec=args.target, task=task_id, wave=args.wave, model=model,
+        ctx.tracer.event("plan.task", spec=key, task=task_id, wave=args.wave, model=model,
                          result=outcome, manifest=digest)
     for w in result.warnings:
         warn(w)
     for e in errors:
         print(f"✗ {e}")
-    ctx.tracer.event("plan.verify", spec=args.target, wave=args.wave, errors=len(errors), warnings=len(result.warnings))
+    ctx.tracer.event("plan.verify", spec=key, wave=args.wave, errors=len(errors), warnings=len(result.warnings))
     if errors:
-        say(f"Oleada {args.wave} de {args.target} rechazada: {len(errors)} errores")
+        say(f"Oleada {args.wave} de {key} rechazada: {len(errors)} errores")
         return EXIT_ERROR
     suffix = f" ({len(result.warnings)} desvíos por resolver)" if result.warnings else ""
-    say(f"✓ Oleada {args.wave} de {args.target} verificada{suffix}")
+    say(f"✓ Oleada {args.wave} de {key} verificada{suffix}")
     return 0
 
 
-def _plan_begin(ctx: Ctx, args: argparse.Namespace, tasks: list[plan.Task]) -> int:
+def _plan_begin(ctx: Ctx, args: argparse.Namespace, tasks: list[plan.Task], key: str, shown: str) -> int:
     """``mth plan begin``: record what already differs from HEAD so a wave is verified without a commit before it."""
     from . import flow, plan
     if args.wave is None or not any(t.wave == args.wave for t in tasks):
-        raise MthError(f"plan begin necesita --wave con una oleada del plan de {args.target}.",
+        raise MthError(f"plan begin necesita --wave con una oleada del plan de {key}.",
                        hint=f"Oleadas: {', '.join(str(w) for w in plan.waves(tasks))}.")
-    count = plan.save_baseline(plan.baseline_path(flow.plans_dir(ctx), args.target, args.wave),
+    count = plan.save_baseline(plan.baseline_path(flow.plans_dir(ctx), key, args.wave),
                                ctx.root, ctx.git.worktree_changes())
-    say(f"✓ Línea base de la oleada {args.wave} de {args.target}: {count} ficheros ya modificados")
+    say(f"✓ Línea base de la oleada {args.wave} de {key}: {count} ficheros ya modificados")
     return 0
 
 
@@ -542,7 +610,9 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--claude", help="ruta de la CLI de Claude Code (por defecto MTH_CLAUDE, CLAUDE_CODE_EXECPATH o el PATH)")
     s.add_argument("--model", default="haiku", help="modelo barato de la prueba (por defecto haiku)")
     s.add_argument("--timeout", type=float, default=180.0, help="plazo en segundos (por defecto 180)")
-    s = sub.add_parser("github", help="aplica ajustes de merge y ruleset en GitHub")
+    s = sub.add_parser("github", help="aplica ajustes de merge y ruleset en GitHub", allow_abbrev=False)
+    s.add_argument("--unprotect-development", action="store_true",
+                   help="retira la protección de development del ruleset (pide confirmación a la persona)")
 
     s = sub.add_parser("doc", help="crea una spec o un ADR")
     s.add_argument("kind", choices=["spec", "adr"])
@@ -598,25 +668,29 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("agent", nargs="?")
     s.add_argument("--report", help="informe literal del revisor (sección HALLAZGOS y última línea 'BLOQUEANTES: <n>'); mth cuenta los bloqueantes")
     s.add_argument("--summary", default="")
+    s.add_argument("--tree", help="record: el árbol que vio el revisor (`mth review status` lo muestra)")
 
     s = sub.add_parser("plan", help="plan de trabajo: validar, empezar y verificar una oleada, modelo de una tarea, métricas")
     s.add_argument("action", choices=["check", "begin", "verify", "model", "stats", *AGREED_ACTIONS])
-    s.add_argument("target", nargs="?", help="ID de la spec (SPEC-NNNN); en new el slug del plan y en agree, show y done su PLAN-NNNN")
-    s.add_argument("task", nargs="?", help="ID de la tarea (plan model)")
+    s.add_argument("target", nargs="?", help="check|model|begin|verify: PLAN-NNNN de la rama actual (o una SPEC-NNNN antigua); en new el slug y en el resto el PLAN-NNNN")
+    s.add_argument("task", nargs="?", help="ID de la tarea (plan model), rama hija (plan child) o explicación (plan pause)")
     s.add_argument("--wave", type=int, help="oleada a verificar")
     s.add_argument("--manifest", action="append", help="manifiesto JSON de una tarea (repetible)")
     s.add_argument("--model", action="append", help="modelo usado en una tarea: T-NN=<alias> (repetible)")
     s.add_argument("--retry", action="store_true", help="plan model: modelo del reintento")
-    s.add_argument("--spec", dest="only_spec", help="plan stats: solo esta spec")
+    s.add_argument("--spec", dest="only_spec", help="plan stats: solo esta SPEC-NNNN o PLAN-NNNN")
     s.add_argument("--title", help="plan new: título del plan (por defecto, el slug)")
     s.add_argument("--abandon", action="store_true", help="plan done: marca el plan como abandonado")
+    s.add_argument("--reason", help="plan pause: contradiccion, fallos, irreversible, cambio-de-plan o persona")
+    s.add_argument("--single", action="store_true", help="plan new: plan de una rama suelta (fix, hotfix)")
     sub.add_parser("models", help="escalera de modelos y nivel de cada rol")
     s = sub.add_parser("principles", help="las reglas de criterio de una fase del trabajo (--list: las fases)")
     s.add_argument("phases", nargs="*", help="fases: nucleo, planificar, implementar, testear, documentar, git, revisar o cerrar")
     s.add_argument("--list", action="store_true", dest="list_phases", help="muestra las fases con sus secciones")
 
     sub.add_parser("sync", help="integra la rama destino en la actual (merge)")
-    s = sub.add_parser("integrate", help="integra la rama actual en su destino por PR")
+    sub.add_parser("ready", help="verifica el árbol de trabajo (revisión, tests, trazabilidad, secretos) antes de commitear")
+    s = sub.add_parser("integrate", help="integra la rama actual en su destino con un merge commit")
     s.add_argument("--title", required=True, help="cabecera Conventional Commits en inglés")
     s.add_argument("--summary")
     s.add_argument("--summary-file")
@@ -627,6 +701,7 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("action", choices=["finish"])
     sub.add_parser("status", help="posición de la rama actual en el flujo")
     sub.add_parser("guard", help="hook PreToolUse (stdin JSON)")
+    sub.add_parser("stop", help="hook Stop (stdin JSON)")
     sub.add_parser("agent-guard", help="guard de los agentes del catálogo (stdin JSON; falla cerrado)")
     s = sub.add_parser("agents", help="agentes del catálogo: list, add, sync, diff, remove")
     actions = s.add_subparsers(dest="action", required=True)
@@ -655,6 +730,9 @@ def _dispatch(args: argparse.Namespace) -> int:
     if c == "guard":
         from . import guard
         return guard.main(sys.stdin.read())
+    if c == "stop":
+        from . import stopgate
+        return stopgate.main(sys.stdin.read())
     if c == "agent-guard":  # SPEC-0012: its own entry point, fails closed
         from . import agent_guard
         return agent_guard.main(sys.stdin.read())
@@ -692,7 +770,7 @@ def _dispatch(args: argparse.Namespace) -> int:
     if c == "github":
         from . import setup
         ctx = _ctx(c)
-        setup.configure_github(ctx.root, ctx.cfg.main, ctx.cfg.development)
+        setup.configure_github(ctx.root, ctx.cfg.main, ctx.cfg.development, args.unprotect_development)
         return 0
     if c == "check-msg":
         return _cmd_check_msg(args)
@@ -749,6 +827,8 @@ def _flow_command(c: str, args: argparse.Namespace) -> int:
                     _split_refs(args.refs), args.breaking)
     elif c == "sync":
         flow.sync(ctx)
+    elif c == "ready":
+        flow.verify(ctx)
     elif c == "integrate":
         flow.integrate(ctx, args.title, _text(args.summary, args.summary_file, "summary"))
     elif c == "release":

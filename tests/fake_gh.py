@@ -33,6 +33,29 @@ def git(*args, cwd=None):
     subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True)
 
 
+def ruleset_api(method, path, state):
+    """The rulesets API over a JSON list of protected refs in ``state``; every write is kept there."""
+    with open(state) as fh:
+        refs = json.load(fh)
+    if method != "GET" and "/rulesets" in path:
+        with open(state, "w") as fh:
+            json.dump(json.load(sys.stdin)["conditions"]["ref_name"]["include"], fh)
+        print("{}")
+    elif "/rules/branches/" in path:
+        protected = f"refs/heads/{path.rsplit('/', 1)[1]}" in refs
+        print(json.dumps([{"type": "pull_request", "ruleset_id": 7}] if protected else []))
+    elif path.endswith("/protection"):
+        print("gh: Branch not protected (HTTP 404)", file=sys.stderr)
+        return 1
+    elif path.endswith("/rulesets"):
+        print(json.dumps([{"id": 7, "name": "claude-methodology"}]))
+    elif path.endswith("/rulesets/7"):
+        print(json.dumps({"conditions": {"ref_name": {"include": refs}}}))
+    else:
+        return None
+    return 0
+
+
 def main(argv):
     state = load()
     if argv[:2] == ["auth", "status"]:
@@ -76,6 +99,22 @@ def main(argv):
         state["releases"].append(argv[2])
         save(state)
         return 0
+    if argv[0] == "api" and any("/commits/" in a for a in argv):
+        mode = os.environ.get("FAKE_GH_BRANCH_CI", "pass")
+        if mode == "down":
+            return 1
+        if any("check-runs" in a for a in argv):
+            conclusion = {"pass": "success", "fail": "failure", "cancelled": "cancelled"}.get(mode)
+            runs = [] if mode == "none" else [{"status": "completed" if conclusion else "in_progress",
+                                               "conclusion": conclusion}]
+            print(json.dumps({"check_runs": runs}))
+        else:
+            print(json.dumps({"total_count": 0, "state": "pending"}))
+        return 0
+    if argv[0] == "api" and os.environ.get("FAKE_GH_RULESET"):
+        answer = ruleset_api(argv[2], argv[3], os.environ["FAKE_GH_RULESET"])
+        if answer is not None:
+            return answer
     if argv[0] == "api":
         print(json.dumps({"full_name": "o/r"}) if "GET" in argv else "{}")
         return 0

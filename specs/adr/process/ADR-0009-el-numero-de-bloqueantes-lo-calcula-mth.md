@@ -21,6 +21,8 @@
 
 Detalle en [SPEC-0013](../../features/SPEC-0013-registro-de-revisiones-calculado-por-mth.md).
 
+Modificado por [ADR-0039](ADR-0039-verificar-antes-de-commitear.md): la revisión se registra sobre el árbol de trabajo, no sobre un commit.
+
 ## Rechazado
 
 - Fiarse de la última línea: el modelo decide el gate.

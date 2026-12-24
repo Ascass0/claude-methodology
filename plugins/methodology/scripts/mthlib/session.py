@@ -46,7 +46,7 @@ def rules(cfg: Config | None, cmd: str) -> str:
 
 def _plan_lines(git: Git, cfg: Config, info: branches.BranchInfo) -> list[str]:
     """Open agreed plans and a warning when the branch needs one it lacks (SPEC-0023/AC-13)."""
-    found, broken = plans.listing(git.root / work.WORK_DIR / "plans")
+    found, broken = plans.listing(plans.directory_of(git.root))
     lines = []
     if open_ := [p for p in found if p.state in plans.ACTIVE]:
         lines.append("Planes abiertos (.work/plans/): " + "; ".join(f"{p.ident} {p.state}: {p.title}" for p in open_) + ".")

@@ -1,6 +1,6 @@
 ---
 name: mth-review
-description: Ejecuta la revisión de la rama con los agentes revisores del repo (contexto limpio, severidades, precedencia) y la registra sobre el HEAD. Úsala antes de integrar una rama feat, fix o hotfix y tras un cambio posterior a una revisión.
+description: Ejecuta la revisión de la rama con los agentes revisores del repo (contexto limpio, severidades, precedencia) y la registra sin commitear. Úsala antes de integrar una rama feat, fix o hotfix y tras un cambio posterior a una revisión.
 ---
 
 # Revisión
@@ -15,18 +15,18 @@ Los revisores del catálogo (`revisor-seguridad`, `revisor-fallos`, `revisor-adr
 
 ## Antes de revisar
 
-1. `mth sync` (la revisión es sobre el HEAD que se va a integrar).
+1. `mth sync` con el árbol limpio si el destino avanzó. Se revisa el **árbol de trabajo, sin commitear**.
 2. Lo determinista primero: tests, `commands.precommit`, `mth trace`. Un agente no revisa lo que una herramienta comprueba.
 
 ## Revisar
 
 `mth review status` también muestra los **avisos de agrupación** de los commits de la rama (spec o ADR mezclados con implementación; un commit pequeño que parece una corrección de otro). Son heurísticos y no bloquean: añádelos al encargo de `revisor-diseno` y `revisor-parsimonia` (línea «Avisos de agrupación: …», o «ninguno») para que valoren si los commits son temáticos.
 
-Lanza los revisores obligatorios **en el orden de `review.agents`**: el `verificador` primero y, si no hay bloqueantes, el resto como subagentes (herramienta Agent con su nombre y el modelo que `mth models` muestra para él (`models.review`, o el de `models.reviewers` si el agente lo tiene); los del plugin pueden aparecer con el prefijo `methodology:`), en paralelo si es posible. A cada uno, este encargo y nada más (contexto limpio: ni la conversación ni tu razonamiento):
+Antes de lanzarlos, anota el `Árbol a revisar` que muestra `mth review status`. Lanza los revisores obligatorios **en el orden de `review.agents`**: el `verificador` primero y, si no hay bloqueantes, el resto como subagentes (herramienta Agent con su nombre y el modelo que `mth models` muestra para él (`models.review`, o el de `models.reviewers` si el agente lo tiene); los del plugin pueden aparecer con el prefijo `methodology:`), en paralelo si es posible. A cada uno, este encargo y nada más (contexto limpio: ni la conversación ni tu razonamiento):
 
 ```
 Revisa la rama <rama> respecto a <destino>.
-- Diff: git diff <remoto>/<destino>...HEAD
+- Diff: git diff --merge-base <remoto>/<destino>, más los ficheros nuevos sin seguimiento (lístalos)
 - Specs y ADR afectados: <IDs y rutas>
 - Plan acordado (solo al verificador): <ruta de .work/plans/PLAN-NNNN-*.md de la rama, `mth plan list`>; avisa si el diff se sale del plan
 - Principios: <ruta de PRINCIPLES.md del contexto de sesión>
@@ -57,13 +57,13 @@ Guarda el informe de cada revisor **tal cual lo devolvió**, sin resumir ni reto
 
 ## Registrar
 
-Por cada agente, sobre el HEAD final:
+Por cada agente, sobre exactamente el árbol que revisó, sin editar entre medias (si editas, vuelve a revisar):
 
 ```
-mth review record <agente> --report <informe> --summary "<resumen en español en una línea>"
+mth review record <agente> --tree <árbol anotado> --report <informe> --summary "<resumen en español en una línea>"
 mth review status
 ```
 
 `mth` calcula los bloqueantes del informe. Si falta, está vacío o no se puede leer, o la cuenta no coincide con la que declara el revisor, registra la revisión como fallida y la integración sigue bloqueada.
 
-`mth integrate` exige un registro con 0 bloqueantes de cada revisor para el HEAD actual, o de otro commit de la rama que aportaba exactamente lo mismo, y copia los resúmenes al PR.
+`mth ready` y `mth integrate` exigen un registro con 0 bloqueantes de cada revisor para ese contenido, o para otro que aportaba exactamente lo mismo, y los resúmenes van al merge commit. Una hija pasa los revisores de su diff; la padre, solo `verificador` y `revisor-seguridad` sobre el conjunto; `chore/`, ninguno. Después: `mth ready` y commits.

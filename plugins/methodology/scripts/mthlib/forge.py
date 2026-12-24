@@ -31,6 +31,20 @@ class Forge(Protocol):
 
     def release(self, tag: str, notes: str) -> None: ...
 
+    def protection(self, branch: str) -> str | None:
+        """``"mth"``, ``"other"`` or ``None``: who makes ``branch`` require a pull or merge request.
+
+        Raises:
+            MthError: The forge cannot be asked.
+        """
+
+    def ci_state(self, sha: str) -> str:
+        """``green``, ``red``, ``pending``, ``none`` (no run yet) or ``unknown`` for a commit (SPEC-0039).
+
+        Raises:
+            MthError: The forge cannot be asked, or its answer cannot be read.
+        """
+
 
 def host_of(url: str) -> str | None:
     """Host of a remote URL (``https://``, ``ssh://`` or ``user@host:path``), lowercase; None if unreadable.
@@ -82,6 +96,11 @@ def env_number(name: str, default: str, kind: type = float) -> float:
     if not valid:
         raise MthError(f"{name} debe ser un número finito y no negativo, no «{raw}».", hint=f"Corrige o quita la variable {name}.")
     return value
+
+
+POLL_SECONDS = env_number("MTH_CI_POLL_SECONDS", "10")
+POLL_ATTEMPTS = int(env_number("MTH_CI_POLL_ATTEMPTS", "6", int))  # polls without any run before it counts as absent
+CI_TIMEOUT = env_number("MTH_CI_TIMEOUT", "3600")  # seconds a running CI may take
 
 
 def valid_target(host: str | None, project: str | None) -> bool:

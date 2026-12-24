@@ -1,7 +1,8 @@
 """Minimal fake of the `glab` CLI for end-to-end tests (no network): only `glab api` and `glab auth status`.
 
 State lives in $FAKE_GLAB_STATE; merges are performed against the bare repo in $FAKE_GLAB_REMOTE with real
-merge commits. Behaviour knobs: $FAKE_GLAB_PIPELINE = success | failed | none | running,
+merge commits. Behaviour knobs: $FAKE_GLAB_PIPELINE = success | failed | none | running (merge requests),
+$FAKE_GLAB_BRANCH_CI = the same for the pipeline of a commit,
 $FAKE_GLAB_AUTH = yes | no, $FAKE_GLAB_VERSION (default 1.50.0), $FAKE_GLAB_MERGE_METHOD (default merge), $FAKE_GLAB_REQUIRE_PIPELINE (default yes),
 $FAKE_GLAB_FAIL = a path fragment whose request fails with a token in its error text.
 Anything the spec does not use is rejected.
@@ -76,6 +77,9 @@ def api(argv, state):
     if method == "GET" and rest == "":
         return reply({"merge_method": os.environ.get("FAKE_GLAB_MERGE_METHOD", "merge"),
                       "only_allow_merge_if_pipeline_succeeds": os.environ.get("FAKE_GLAB_REQUIRE_PIPELINE", "yes") == "yes"})
+    if method == "GET" and rest == "pipelines":  # the CI of a commit of the integration branch
+        mode = os.environ.get("FAKE_GLAB_BRANCH_CI", "success")
+        return reply([] if mode == "none" else [{"status": mode, "sha": query["sha"]}])
     if method == "GET" and rest == "merge_requests":
         found = [{"iid": m["iid"]} for m in state["mrs"] if m["source"] == query["source_branch"]
                  and m["target"] == query["target_branch"] and m["state"] == "opened"]

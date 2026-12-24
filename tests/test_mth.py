@@ -21,7 +21,8 @@ PLUGIN = HERE.parent / "plugins" / "methodology"
 MTH = PLUGIN / "scripts" / "mth.py"
 sys.path.insert(0, str(PLUGIN / "scripts"))
 
-from mthlib import branches, changelog, commits, guard, trace  # noqa: E402
+from mthlib import branches, changelog, commits, guard, ready, trace  # noqa: E402
+from mthlib.git import Git  # noqa: E402
 from mthlib.config import Config, DEFAULTS, _merge  # noqa: E402
 from mthlib.errors import MthError  # noqa: E402
 from mthlib.ids import IdRegistry  # noqa: E402
@@ -253,7 +254,11 @@ class EndToEndTests(unittest.TestCase):
         return subprocess.run(["git", *args], cwd=cwd or self.work, env=getattr(self, "env", {**os.environ, **GIT_ENV}),
                               check=True, capture_output=True, text=True).stdout.strip()
 
-    def mth(self, *args, ok=True, checks="pass"):
+    def mth(self, *args, ok=True, checks="pass", verify=True):
+        if args[:2] == ("review", "record") and "--tree" not in args:
+            args = (*args, "--tree", ready.tree(Git(self.work)))
+        if verify and args and args[0] in ("commit", "integrate", "hotfix"):
+            self.mark_verified()
         proc = subprocess.run([sys.executable, str(MTH), *args], cwd=self.work, capture_output=True,
                               text=True, env={**self.env, "FAKE_GH_CHECKS": checks})
         if ok and proc.returncode != 0:
@@ -261,6 +266,11 @@ class EndToEndTests(unittest.TestCase):
         if not ok:
             self.assertNotEqual(proc.returncode, 0, proc.stdout)
         return proc.stdout + proc.stderr
+
+    def mark_verified(self):
+        """SPEC-0038: record the current content as verified without running the gates (test_ready.py covers them)."""
+        git = Git(self.work)
+        ready.record(git, git.current_branch(), ready.tree(git))
 
     def report(self, blocking=0):
         path = self.work / ".work" / "tmp" / f"report-{blocking}.txt"
@@ -318,6 +328,10 @@ class EndToEndTests(unittest.TestCase):
         self.git("add", "-A")
         self.mth("commit", "--type", "fix", "--scope", "runner", "--summary", "clean up on timeout",
                  "--body", "Teardown also on timeout.", "--refs", "SPEC-0001")
+        # verifies: SPEC-0038/AC-02
+        self.assertIn("Faltan revisiones", self.mth("ready", ok=False))  # a child is reviewed like its parent
+        for agent in ("verificador", "revisor-x"):
+            self.mth("review", "record", agent, "--report", self.report(), "--summary", "Sin hallazgos.")
         self.mth("integrate", "--title", "fix(runner): clean up on timeout", "--summary", "Limpieza.")
         self.assertEqual(self.git("branch", "--show-current"), "feat/runner")
 
@@ -329,14 +343,19 @@ class EndToEndTests(unittest.TestCase):
         self.assertIn("No aplican a estos cambios: revisor-docs", status)  # docs/ untouched
         self.mth("review", "record", "verificador", "--report", self.report(), "--summary", "AC-01 verificado.")
         self.mth("review", "record", "revisor-x", "--report", self.report(), "--summary", "Sin hallazgos.")
-        out = self.mth("integrate", "--title", "feat(runner): ephemeral runner", "--summary", "S.",
-                       ok=False, checks="fail")
+        self.env["FAKE_GH_BRANCH_CI"] = "fail"
+        out = self.mth("integrate", "--title", "feat(runner): ephemeral runner", "--summary", "S.", ok=False)
         self.assertIn("CI", out)
+        del self.env["FAKE_GH_BRANCH_CI"]
         self.mth("integrate", "--title", "feat(runner): ephemeral runner", "--summary", "S.")
         self.assertEqual(self.git("branch", "--show-current"), "development")
         log = self.git("log", "-1", "--format=%B", "origin/development")
-        self.assertIn("feat(runner): ephemeral runner (#", log)
+        self.assertEqual(log.splitlines()[0], "feat(runner): ephemeral runner")
         self.assertIn("Refs: SPEC-0001", log)
+        self.assertEqual(log.splitlines()[2], "Merge feat/runner into development.")
+        for expected in ("AC-01 verificado.", "Sin hallazgos.", "revisor-x", "Tests: `true`"):
+            self.assertIn(expected, log)
+        self.assertTrue(log.rstrip().split("\n\n")[-1].startswith("Refs: SPEC-0001"))
         self.assertEqual(self.git("ls-remote", "--heads", "origin", "feat/runner"), "")
 
         # Release: red CI stops it; a second run resumes without creating another version.
@@ -350,6 +369,9 @@ class EndToEndTests(unittest.TestCase):
         self.assertIn("Runner efímero por tarea. (SPEC-0001)", changelog_text)
         self.assertEqual(self.git("ls-tree", "--name-only", "origin/development", "changes/"), "changes/.gitkeep")
         self.git("merge-base", "--is-ancestor", "v0.1.0", "origin/development")  # main ⊆ development
+        # verifies: SPEC-0039/AC-07
+        requests = json.loads((self.tmp / "gh.json").read_text())["prs"]
+        self.assertEqual({p["base"] for p in requests}, {"main"})  # only main is reached through a pull request
 
         # Hotfix.
         self.mth("branch", "hotfix", "leak", "--spec", "SPEC-0001")
@@ -364,6 +386,8 @@ class EndToEndTests(unittest.TestCase):
         self.mth("hotfix", "finish")
         self.git("fetch", "-q", "--tags")
         self.assertIn("v0.1.1", self.git("tag", "--list"))
+        requests = json.loads((self.tmp / "gh.json").read_text())["prs"]
+        self.assertEqual({p["base"] for p in requests}, {"main"})  # the hotfix too comes back without one
         self.git("merge-base", "--is-ancestor", "v0.1.1", "origin/development")
         self.assertIn("✓ Trazabilidad OK", self.mth("trace"))
         trace_log = (self.work / ".git/mth/trace.jsonl").read_text().splitlines()
@@ -450,16 +474,19 @@ class EndToEndTests(unittest.TestCase):
     def test_parent_blocked_by_open_child(self):
         self.mth("init")
         cfg_path = self.work / ".claude/methodology.toml"
-        cfg_path.write_text(cfg_path.read_text().replace('test = ""', 'test = "true"'))
+        text = cfg_path.read_text().replace('test = ""', 'test = "true"')
+        no_plans = re.sub(r"(\[plans\]\n(?:#.*\n)*required_for = )\[.*\]", r"\1[]", text)  # no plans here
+        self.assertNotEqual(no_plans, text)
+        cfg_path.write_text(no_plans)
         self.git("add", "-A")
         self.mth("commit", "--type", "chore", "--summary", "set test command", "--body", "Enable tests.")
         self.mth("integrate", "--title", "chore(methodology): adopt claude-methodology", "--summary", "A.")
-        self.mth("branch", "chore", "docs-x")
+        self.mth("branch", "feat", "docs-x")
         (self.work / "docs/x.md").write_text("# X\n")
         self.git("add", "-A")
         self.mth("commit", "--type", "docs", "--summary", "add x guide", "--body", "Guide.")
         self.mth("branch", "docs", "more", "--child")
-        self.git("checkout", "-q", "chore/docs-x")
+        self.git("checkout", "-q", "feat/docs-x")
         out = self.mth("integrate", "--title", "docs: add x guide", "--summary", "S.", ok=False)
         self.assertIn("hijas sin integrar", out)
 

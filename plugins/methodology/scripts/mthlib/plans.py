@@ -10,9 +10,10 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-from . import globs, plan as spec_plan
+from . import globs, objectives, plan as spec_plan, planflow, planfmt, work
 from .errors import MthError
 from .files import atomic_write
+from .planfmt import MAX_BYTES, Problem, raw
 
 STATES = ("borrador", "acordado", "en curso", "ejecutado", "abandonado")
 ACTIVE = ("acordado", "en curso")
@@ -31,7 +32,6 @@ ROADMAP_SECTIONS = ("Idea", "Decisiones acordadas", "Fases", "Fuera de alcance",
 TASK_COLUMNS = ("Tarea", "Oleada", "Agente sugerido", "Depende de", "Ficheros", "Hecho cuando")
 MAX_TASKS = 50
 MAX_NUMBER_TRIES = 20
-MAX_BYTES = 256 * 1024  # a plan is a short working document: anything bigger is not read
 MAX_TITLE = 120
 
 _FILE = re.compile(r"^PLAN-(\d{4})-([a-z0-9]+(?:-[a-z0-9]+)*)\.md$")
@@ -40,40 +40,6 @@ _TASK = re.compile(r"^T-\d{2}$")
 _CODE = re.compile(r"`([^`]+)`")
 _NO_FILES = ("", "—", "-", "solo lectura")
 
-TEMPLATE = """# {ident} · {title}
-
-- Estado: borrador
-- Fecha: {today}
-- Acordado con: —
-- Refs: —
-- Rama: —
-
-## Idea
-
-## Decisiones acordadas
-
-## Fuera de alcance
-
-## Tareas
-
-| Tarea | Oleada | Agente sugerido | Depende de | Ficheros | Hecho cuando |
-|---|---|---|---|---|---|
-
-## Agentes a instalar
-
-Ninguno.
-
-## Verificación y cierre
-
-## Riesgos
-
-## Preguntas abiertas
-
-## Registro de ejecución
-
-| Tarea | Agente real | Modelo | Resultado | Desviación y motivo |
-|---|---|---|---|---|
-"""
 
 
 @dataclass(frozen=True)
@@ -86,17 +52,7 @@ class Plan:
     state: str
     title: str
     branches: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class Problem:
-    """A plan error. ``line`` is the line of the plan, or 0 when it concerns the plan as a whole."""
-
-    line: int
-    message: str
-
-    def __str__(self) -> str:
-        return f"línea {self.line}: {self.message}" if self.line else self.message
+    paused: str = ""
 
 
 def _header(text: str) -> str:
@@ -125,34 +81,8 @@ def parse(text: str, path: Path) -> Plan:
         raise MthError(f"El plan {path.name} tiene un estado inválido: {state!r}.",
                        hint=f"Estados: {', '.join(STATES)}.")
     return Plan(title.group(1), named.group(2), path, state, title.group(2).strip(),
-                tuple(b for b in _CODE.findall(_field(text, "Rama") or "") if " " not in b))
-
-
-def _sections(text: str) -> dict[str, tuple[int, list[tuple[int, str]]]]:
-    found: dict[str, tuple[int, list[tuple[int, str]]]] = {}
-    current: list[tuple[int, str]] | None = None
-    for number, line in enumerate(text.splitlines(), 1):
-        if line.startswith("## "):
-            name = line[3:].strip()
-            current = []
-            found[name] = (number, current)
-        elif current is not None:
-            current.append((number, line))
-    return found
-
-
-def _cells(line: str) -> list[str]:
-    body = line.strip()
-    body = body[1:] if body.startswith("|") else body
-    body = body[:-1] if body.endswith("|") else body
-    return [c.strip() for c in body.split("|")]
-
-
-def _table(rows: list[tuple[int, str]]) -> tuple[list[str], list[tuple[int, list[str]]]]:
-    lines = [(n, s) for n, s in rows if s.strip().startswith("|")]
-    if len(lines) < 2:
-        return [], []
-    return _cells(lines[0][1]), [(n, _cells(s)) for n, s in lines[2:]]
+                tuple(b for b in _CODE.findall(_field(text, "Rama") or "") if " " not in b),
+                _field(text, "Pausa") or "")
 
 
 @dataclass(frozen=True)
@@ -223,24 +153,8 @@ def _graph_problems(tasks: list[_Task]) -> list[Problem]:
     return problems
 
 
-def _section_problems(sections: dict, expected: tuple[str, ...]) -> list[Problem]:
-    problems = [Problem(0, f"falta la sección «{name}»") for name in expected if name not in sections]
-    if not problems and [name for name in sections if name in expected] != list(expected):
-        problems.append(Problem(0, "las secciones no siguen el orden: " + ", ".join(expected)))
-    return problems
-
-
-def _question_problems(start: int, rows: list[tuple[int, str]]) -> list[Problem]:
-    pending = [(n, s.strip()) for n, s in rows if s.strip()]
-    if not pending:
-        return [Problem(start, "«Preguntas abiertas» está vacía: escribe «Ninguna.» o las preguntas")]
-    if pending[0][1].lower().startswith("ninguna"):
-        return []
-    return [Problem(n, f"pregunta abierta sin resolver: {s}") for n, s in pending]
-
-
 def _task_table_problems(start: int, rows: list[tuple[int, str]]) -> list[Problem]:
-    header, body = _table(rows)
+    header, body = planfmt.table(rows)
     if tuple(header) != TASK_COLUMNS:
         return [Problem(start, "la tabla de tareas debe tener las columnas: " + " | ".join(TASK_COLUMNS))]
     problems: list[Problem] = []
@@ -254,31 +168,21 @@ def _task_table_problems(start: int, rows: list[tuple[int, str]]) -> list[Proble
 
 def check(text: str) -> list[Problem]:
     """Every problem that keeps a plan from being agreed (empty when it is valid)."""
-    sections = _sections(text)
+    if planflow.looks_general(text):
+        return planflow.check_general(text)
+    if planflow.is_branch_plan(text):
+        return planflow.check_branch(text)
+    sections = planfmt.sections(text)
     expected = ROADMAP_SECTIONS if "Fases" in sections and "Tareas" not in sections else SECTIONS
-    problems = _section_problems(sections, expected)
+    problems = planfmt.section_problems(sections, expected)
     if "Preguntas abiertas" in sections:
-        problems += _question_problems(sections["Preguntas abiertas"][0], sections["Preguntas abiertas"][1])
+        problems += planfmt.question_problems(sections["Preguntas abiertas"][0], sections["Preguntas abiertas"][1])
     if "Tareas" in sections:
         problems += _task_table_problems(sections["Tareas"][0], sections["Tareas"][1])
     return problems
 
 
 # -- files --------------------------------------------------------------------
-def raw(path: Path) -> str:
-    """The text of a plan file, whatever its format.
-
-    Raises:
-        MthError: The file cannot be read, is not UTF-8 or is bigger than ``MAX_BYTES``.
-    """
-    try:
-        if path.stat().st_size > MAX_BYTES:
-            raise MthError(f"El plan {path.name} pesa más de {MAX_BYTES // 1024} KB: no se lee.",
-                           hint="Un plan es un documento corto: reduce su contenido.")
-        return path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        raise MthError(f"No se puede leer el plan {path.name}: {exc}.", hint="Corrige el fichero o créalo de nuevo.") from exc
-
 
 def read(path: Path) -> tuple[Plan, str]:
     """A plan and its text.
@@ -307,6 +211,11 @@ def find(directory: Path, ident: str) -> Path:
     return found[0]
 
 
+def directory_of(root: Path) -> Path:
+    """Where the plans of the repository at ``root`` live."""
+    return root / work.WORK_DIR / "plans"
+
+
 def listing(directory: Path) -> tuple[list[Plan], list[Path]]:
     """Readable plans, in order, and the files that could not be read."""
     plans: list[Plan] = []
@@ -319,7 +228,7 @@ def listing(directory: Path) -> tuple[list[Plan], list[Path]]:
     return plans, broken
 
 
-def create(directory: Path, slug: str, title: str, today: date | None = None) -> Path:
+def create(directory: Path, slug: str, title: str, today: date | None = None, *, template: str) -> Path:
     """A new plan in ``borrador`` with the highest number plus one; never overwrites a file.
 
     Raises:
@@ -338,7 +247,7 @@ def create(directory: Path, slug: str, title: str, today: date | None = None) ->
         path = directory / f"{ident}-{slug}.md"
         try:
             with path.open("x", encoding="utf-8") as handle:  # exclusive: another session may take the number
-                handle.write(TEMPLATE.format(ident=ident, title=title, today=(today or date.today()).isoformat()))
+                handle.write(template.format(ident=ident, title=title, today=(today or date.today()).isoformat()))
             return path
         except FileExistsError:
             number += 1
@@ -358,9 +267,13 @@ def transition(path: Path, new: str, today: date | None = None) -> Plan:
     if new == "acordado":
         if problems := check(text):
             raise MthError(f"{plan.ident} no se puede acordar ({len(problems)} problemas):\n"
-                           + "\n".join(f"  - {p}" for p in problems[:30]),
+                           + planfmt.listing(problems),
                            hint="Corrige el plan con la persona y vuelve a ejecutar `mth plan agree`.")
         text = _set_field(text, "Acordado con", f"la persona que desarrolla ({(today or date.today()).isoformat()})")
+    if new == "ejecutado" and planflow.looks_general(text) \
+            and (pending := [str(p) for p in objectives.check_general(text)] or objectives.unmet(text)):  # SPEC-0040
+        raise MthError(f"{plan.ident} tiene objetivos sin cumplir: {', '.join(pending)}.",
+                       hint="Anota su evidencia en el Registro de ejecución o usa `mth plan done --abandon`.")
     text = _set_field(text, "Estado", new)
     atomic_write(path, text)
     return parse(text, path)
@@ -376,31 +289,75 @@ def _set_field(text: str, name: str, value: str) -> str:
 
 
 def add_branch(path: Path, branch: str) -> Plan:
-    """Record a branch in the plan and move ``acordado`` to ``en curso``."""
+    """Record a branch in the plan and move ``acordado`` or ``borrador`` (a ``fix``, see ``for_start``) to ``en curso``."""
     plan, text = read(path)
     branches = (*plan.branches, branch) if branch not in plan.branches else plan.branches
     text = _set_field(text, "Rama", ", ".join(f"`{b}`" for b in branches))
-    if plan.state == "acordado":
+    if plan.state in ("borrador", "acordado"):  # a draft gets here only as a fix branch plan (for_start)
         text = _set_field(text, "Estado", "en curso")
     atomic_write(path, text)
     return parse(text, path)
 
 
-# -- gate ---------------------------------------------------------------------
-def for_start(directory: Path, ident: str | None, kind: str) -> Path:
-    """The plan a new branch of a required ``kind`` may use.
+PAUSE_REASONS = ("contradiccion", "fallos", "irreversible", "cambio-de-plan", "persona")
+
+
+def pause(path: Path, reason: str, why: str) -> Plan:
+    """Stop the continuous execution of a running plan, recording why (SPEC-0040/AC-06).
 
     Raises:
-        MthError: No ``--plan`` was given, the plan does not exist or is not agreed.
+        MthError: Unknown reason, empty explanation or the plan is not running.
+    """
+    plan, text = read(path)
+    why = " ".join(why.split())
+    if reason not in PAUSE_REASONS or not why:
+        raise MthError(f"La pausa necesita --reason ({', '.join(PAUSE_REASONS)}) y una explicación.")
+    if plan.state != "en curso":
+        raise MthError(f"{plan.ident} está «{plan.state}»: solo se pausa un plan en curso.")
+    head, sep, body = _without_pause(text).partition("\n## ")
+    text = f"{head.rstrip()}\n- Pausa: {reason} — {why}\n{sep}{body}"
+    atomic_write(path, text)
+    return parse(text, path)
+
+
+def resume(path: Path) -> Plan:
+    """Lift the pause of a plan."""
+    _, text = read(path)
+    text = _without_pause(text)
+    atomic_write(path, text)
+    return parse(text, path)
+
+
+def _without_pause(text: str) -> str:
+    head, sep, body = text.partition("\n## ")
+    return re.sub(r"^- Pausa:.*\n?", "", head, flags=re.MULTILINE) + sep + body
+
+
+# -- gate ---------------------------------------------------------------------
+def for_start(directory: Path, ident: str | None, kind: str) -> Path:
+    """The plan a new branch of a required ``kind`` may use: active, or a draft single plan for a ``fix``.
+
+    Raises:
+        MthError: No ``--plan``, the plan does not exist, is not agreed or has the wrong format for ``kind``.
     """
     if not ident:
         raise MthError(f"Una rama {kind} necesita un plan acordado: falta --plan PLAN-NNNN.",
-                       hint="Crea el plan con la skill mth-plan (`mth plan new <slug>`), acuérdalo con la persona y pásalo con --plan.")
+                       hint="Crea el plan con la skill mth-plan (`mth plan new <slug>`; en fix y hotfix, con --single) y pásalo con --plan.")
     path = find(directory, ident)
-    plan, _ = read(path)
-    if plan.state not in ACTIVE:
+    plan, text = read(path)
+    single = planflow.is_branch_plan(text)
+    unagreed_fix = single and kind == "fix" and plan.state == "borrador"  # ADR-0038: a fix needs no agreement
+    if plan.state not in ACTIVE and not unagreed_fix:
         raise MthError(f"{plan.ident} está «{plan.state}»: solo valen los planes {' o '.join(ACTIVE)}.",
                        hint="Acuérdalo con la persona (`mth plan agree`) o usa otro plan.")
+    if kind != "feat" and planflow.is_general(text):
+        raise MthError(f"{plan.ident} es un plan general: solo vale para una feat/.",
+                       hint="Crea el plan de la rama con `mth plan new <slug> --single`.")
+    if kind == "feat" and not planflow.is_general(text):
+        raise MthError(f"{plan.ident} no es un plan general: una feature se reparte en ramas hijas.",
+                       hint="Crea el plan con `mth plan new <slug>`: su tabla de fases lista las ramas hijas.")
+    if single:
+        planflow.check_single(text, plan.ident)
     return path
 
 

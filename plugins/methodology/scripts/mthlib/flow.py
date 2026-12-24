@@ -5,16 +5,17 @@ idempotent, so a failed run can simply be repeated (design for failure).
 """
 from __future__ import annotations
 
+import re
 import shlex
 import tempfile
 import unicodedata
-import re
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Any
 
-from . import branches, changelog, commits, forge, globs, limits, plans, releaseplan, review, reviewscope, secretgate, versions, work
+from .plangates import general_plan, integrated, plans_dir, require_objectives, traced
+from . import branches, changelog, commits, forge, globs, integration, limits, planflow, planfmt, plans, ready, releaseplan, review, reviewscope, secretgate, versions, work
 from .config import Config
 from .errors import MthError
 from .files import atomic_write
@@ -176,6 +177,11 @@ def _gate_secrets(ctx: Ctx, rev_range: str) -> None:
         say("· Secretos: sin hallazgos nuevos")
 
 
+def _gate_secrets_text(ctx: Ctx, text: str) -> None:
+    if ctx.cfg["secrets"]["mode"] == "block":
+        secretgate.enforce_text(ctx.root, ctx.cfg["secrets"], text)
+
+
 def scan_secrets(ctx: Ctx, history: bool, accept: bool, staged: bool = False) -> None:
     """``mth secrets``: scan the branch over its target, the whole history or what is staged."""
     section = ctx.cfg["secrets"]
@@ -200,10 +206,6 @@ def scan_secrets(ctx: Ctx, history: bool, accept: bool, staged: bool = False) ->
             raise MthError("La rama actual no tiene destino con el que comparar.", hint="Usa `mth secrets --history`.")
         secretgate.enforce(ctx.root, section, f"{ctx.git.remote_ref(branches.target_of(info, ctx.cfg))}..HEAD")
     say("✓ Sin secretos nuevos")
-
-
-def plans_dir(ctx: Ctx) -> Path:
-    return ctx.root / work.WORK_DIR / "plans"
 
 
 def _gate_plan(ctx: Ctx, info: branches.BranchInfo) -> None:
@@ -262,41 +264,96 @@ def _fragment(ctx: Ctx, info: branches.BranchInfo) -> changelog.Fragment | None:
     return frag
 
 
-def required_reviewers(ctx: Ctx, info: branches.BranchInfo) -> list[str]:
-    """Reviewers that apply to the branch, given the files it changes."""
-    if info.is_child or info.kind not in ctx.cfg["review"]["required_for"]:
+PARENT_REVIEWERS = ("verificador", "revisor-seguridad")  # ADR-0039: what depends on the whole feature
+
+
+def _review_required(ctx: Ctx, info: branches.BranchInfo) -> bool:
+    """A child is reviewed when the kind of its parent is (SPEC-0038)."""
+    kind = branches.parse(info.top, ctx.cfg).kind if info.is_child else info.kind
+    return kind in ctx.cfg["review"]["required_for"]
+
+
+def required_reviewers(ctx: Ctx, info: branches.BranchInfo, tree: str) -> list[str]:
+    """Reviewers that apply to the branch, given the files ``tree`` changes."""
+    if not _review_required(ctx, info):
         return []
-    changed = ctx.git.changed_files(ctx.git.remote_ref(branches.target_of(info, ctx.cfg)))
-    return review.required(ctx.cfg["review"]["agents"], ctx.cfg["review"]["paths"], changed)
+    agents = ctx.cfg["review"]["agents"]
+    if not info.is_child and general_plan(ctx, info) is not None:
+        if whole := [a for a in agents if a.split(":")[-1] in PARENT_REVIEWERS]:
+            return whole  # with none of them configured, the feature still gets the reviewers of its diff
+    changed = ctx.git.changed_files(ctx.git.remote_ref(branches.target_of(info, ctx.cfg)), tree)
+    return review.required(agents, ctx.cfg["review"]["paths"], changed)
 
 
-def branch_fingerprint(ctx: Ctx, info: branches.BranchInfo) -> tuple[str | None, str | None]:
+def branch_fingerprint(ctx: Ctx, info: branches.BranchInfo, tree: str) -> tuple[str | None, str | None]:
     """``(fingerprint, None)`` of what the branch contributes, or ``(None, reason)`` when it cannot be known (ADR-0037)."""
     try:
-        return reviewscope.fingerprint(ctx.git, ctx.git.remote_ref(branches.target_of(info, ctx.cfg))), None
+        return reviewscope.fingerprint(ctx.git, ctx.git.remote_ref(branches.target_of(info, ctx.cfg)), tree), None
     except (MthError, OSError, ValueError) as exc:
         return None, getattr(exc, "message", str(exc))
 
 
-def _review(ctx: Ctx, info: branches.BranchInfo, branch: str) -> dict[str, dict]:
-    if info.is_child or info.kind not in ctx.cfg["review"]["required_for"]:
+def _review(ctx: Ctx, info: branches.BranchInfo, branch: str, tree: str) -> dict[str, dict]:
+    """The approved reviews of ``tree``; records are keyed by the tree they saw (SPEC-0038)."""
+    if not _review_required(ctx, info):
         return {}
     if not ctx.cfg["review"]["agents"]:
         review.check(ctx.git.git_dir(), branch, "", [])  # raises: review is mandatory
-    agents = required_reviewers(ctx, info)
+    agents = required_reviewers(ctx, info, tree)
     if not agents:
         say("· Ningún revisor aplica a los ficheros cambiados")
         return {}
-    sha = ctx.git.sha("HEAD")
-    fingerprint, why = branch_fingerprint(ctx, info)
+    fingerprint, why = branch_fingerprint(ctx, info, tree)
     if why:
-        ctx.tracer.event("review.fingerprint_unavailable", branch=branch, sha=sha, reason=why)
-    found = review.check(ctx.git.git_dir(), branch, sha, agents, fingerprint, why)
+        ctx.tracer.event("review.fingerprint_unavailable", branch=branch, sha=tree, reason=why)
+    found = review.check(ctx.git.git_dir(), branch, tree, agents, fingerprint, why)
     for agent, entry in found.items():
         if entry.get("reused_from"):
             say(f"· Revisión de {agent} reutilizada de {entry['reused_from'][:8]}: la rama aporta lo mismo")
-            ctx.tracer.event("review.reused", branch=branch, sha=sha, agent=agent, source=entry["reused_from"])
+            ctx.tracer.event("review.reused", branch=branch, sha=tree, agent=agent, source=entry["reused_from"])
     return found
+
+
+# -- ready --------------------------------------------------------------------
+def verify(ctx: Ctx) -> None:
+    """``mth ready``: run every check on the working tree, uncommitted included, and record its tree (SPEC-0038).
+
+    Runs ``commands.precommit`` and the tests, and writes the record that ``commit`` and ``integrate`` require.
+
+    Raises:
+        MthError: Not a work branch, a review or a check is missing or fails, or a check changes the tree.
+    """
+    g, cfg = ctx.git, ctx.cfg
+    branch = g.current_branch()
+    info = branches.parse(branch, cfg)
+    if info is None:
+        raise MthError(f"'{branch}' no es una rama de trabajo.")
+    try:
+        _verify(ctx, info, branch)
+    except MthError as error:
+        ctx.tracer.event("ready.failed", branch=branch, reason=error.message.splitlines()[0])
+        raise
+
+
+def _verify(ctx: Ctx, info: branches.BranchInfo, branch: str) -> None:
+    g, cfg = ctx.git, ctx.cfg
+    target = g.remote_ref(branches.target_of(info, cfg))
+    verified = ready.tree(g)
+    _review(ctx, info, branch, verified)
+    pre = cfg["commands"]["precommit"]
+    if pre:
+        say(f"· Comprobación previa: {pre}")
+        if run_shell(pre, ctx.root) != 0:
+            raise MthError("La comprobación previa falla.")
+    _gate_trace(ctx)
+    snapshot = g.dangling_commit(verified)
+    _gate_secrets(ctx, f"{target}..{snapshot}")
+    _gate_tests(ctx)
+    if ready.tree(g) != verified:
+        raise MthError("Una comprobación ha cambiado el árbol de trabajo.", hint="Revisa los cambios y repite `mth ready`.")
+    ready.record(g, branch, verified)
+    ctx.tracer.event("ready", branch=branch, tree=verified)
+    say(f"✓ {branch} verificada ({verified[:8]}): ya se puede commitear")
 
 
 def _require_synced(ctx: Ctx, target: str) -> None:
@@ -313,17 +370,19 @@ def _require_no_children(ctx: Ctx, branch: str) -> None:
 
 
 def _merge_message(title: str, number: int, head: str, base: str,
-                   found: list[tuple[str, str]], extra_refs: list[str]) -> tuple[str, str]:
+                   found: list[tuple[str, str]], extra_refs: list[str], report: str = "") -> tuple[str, str]:
     """Merge commit subject and body: English, descriptive, with references."""
     refs = list(dict.fromkeys([r for _, m in found for r in commits.refs_of(m)] + extra_refs))
-    lines = [f"Merge {head} into {base}.", "", "Commits:"]
+    lines = [planflow.merge_line(head, base), "", "Commits:"]
     lines += [f"- {m.splitlines()[0]}" for _, m in found[:_MAX_LISTED]]
     if len(found) > _MAX_LISTED:
         lines.append(f"- ... and {len(found) - _MAX_LISTED} more")
     if not found:
         lines.append("- none of its own (merges external history only)")
+    if report:
+        lines += ["", report.strip()]
     lines += ["", f"Refs: {', '.join(refs) if refs else commits.NO_REFS}"]
-    return f"{title} (#{number})", "\n".join(lines)
+    return (f"{title} (#{number})" if number else title), "\n".join(lines)
 
 
 def _cell(text: str) -> str:
@@ -331,8 +390,8 @@ def _cell(text: str) -> str:
     return " ".join(text.split()).replace("|", "\\|")
 
 
-def _pr_body(summary: str, refs: list[str], frag: changelog.Fragment | None,
-             tests: str, reviews: dict[str, dict]) -> str:
+def _integration_report(summary: str, refs: list[str], frag: changelog.Fragment | None,
+                        tests: str, reviews: dict[str, dict]) -> str:
     parts = ["## Resumen", summary.strip(), "", "## Referencias",
              ", ".join(refs) if refs else "—", ""]
     if frag:
@@ -354,19 +413,7 @@ def start(ctx: Ctx, kind: str, slug: str, child: bool, spec: str | None, plan: s
     g.require_clean()
     g.fetch()
     if child:
-        if kind not in branches.CHILD_KINDS:
-            raise MthError(f"Tipo de rama hija inválido: {kind} ({', '.join(branches.CHILD_KINDS)}).",
-                           hint="Crea la rama con `mth branch <tipo> <slug> --child`.")
-        parent = g.current_branch()
-        if branches.parse(parent, cfg) is None:
-            raise MthError(f"No se crean ramas hijas de '{parent}'.", hint="Las hijas cuelgan de una rama de trabajo.")
-        name = f"{parent}--{kind}-{slug}"
-        branches.parse(name, cfg)
-        g.out("checkout", "-b", name)
-        g.push(name)
-        ctx.tracer.event("branch.start", branch=name, parent=parent)
-        say(f"✓ Rama hija {name} creada desde {parent}")
-        return name
+        return _start_child(ctx, kind, slug)
 
     flows = branches.flows(cfg)
     if kind not in flows:
@@ -383,20 +430,72 @@ def start(ctx: Ctx, kind: str, slug: str, child: bool, spec: str | None, plan: s
         refs.append(spec)
     if g.remote_has(name) or g.local_has(name):
         raise MthError(f"La rama {name} ya existe.")
-    plan_path = plans.for_start(plans_dir(ctx), plan, kind) if plan or kind in cfg["plans"]["required_for"] else None
+    with traced(ctx, name, "branch"):
+        plan_path = plans.for_start(plans_dir(ctx), plan, kind) if plan or kind in cfg["plans"]["required_for"] else None
+    # SPEC-0037/AC-02: with required plans a feat only starts from a general one (``for_start`` checks it)
+    general = kind == "feat" and "feat" in cfg["plans"]["required_for"]
+    if spec and general:
+        raise MthError("Una feature con plan general no admite --spec: la padre no recibe commits.",
+                       hint="Añade la spec al fragmento en la hija de documentación.")
     if plan_path is not None:  # the first change: if the plan cannot be written, no branch is created (SPEC-0023/FM-10)
         say(f"· Plan {plans.add_branch(plan_path, name).ident}: rama {name} registrada")
     g.checkout_synced(base)
     g.out("checkout", "-b", name)
-    if kind in cfg["changes"]["required_for"]:
-        frag_path = ctx.path("changes") / branches.fragment_name(info)
-        frag_path.parent.mkdir(parents=True, exist_ok=True)
-        frag_path.write_text(changelog.template(kind, refs, cfg.vocab), encoding="utf-8")
-        say(f"· Fragmento creado: {frag_path.relative_to(ctx.root)} (complétalo antes de integrar)")
+    if kind in cfg["changes"]["required_for"] and not general:
+        _write_fragment(ctx, info, refs)
     g.push(name)
-    ctx.tracer.event("branch.start", branch=name, base=base, spec=spec, plan=plan_path.name[:9] if plan_path else None)
+    ctx.tracer.event("branch.start", branch=name, base=base, spec=spec, plan=planfmt.ident_of(plan_path) if plan_path else None)
     say(f"✓ Rama {name} creada desde {base}")
     return name
+
+
+def _start_child(ctx: Ctx, kind: str, slug: str) -> str:
+    """Create a child of the current ``feat/`` branch (SPEC-0037/AC-07) after the gates of its general plan.
+
+    Raises:
+        MthError: Wrong kind or parent, the plan gates reject it or the local parent is behind the remote.
+    """
+    cfg, g = ctx.cfg, ctx.git
+    if kind not in branches.CHILD_KINDS:
+        raise MthError(f"Tipo de rama hija inválido: {kind} ({', '.join(branches.CHILD_KINDS)}).",
+                       hint="Crea la rama con `mth branch <tipo> <slug> --child`.")
+    parent = g.current_branch()
+    info = branches.parse(parent, cfg)
+    if info is None or info.kind != "feat":
+        raise MthError(f"No se crean ramas hijas de '{parent}'.", hint="Las hijas cuelgan de una rama feat/.")
+    name = f"{parent}--{kind}-{slug}"
+    child_info = branches.parse(name, cfg)
+    if g.remote_has(parent) and not g.is_ancestor(g.remote_ref(parent), "HEAD"):
+        raise MthError(f"{parent} está por detrás de {g.remote}.", hint=f"git merge --ff-only {g.remote_ref(parent)}")
+    with traced(ctx, name, "branch"):
+        general = general_plan(ctx, info)
+        first = planflow.check_child(general[0], general[1], f"{kind}-{slug}", integrated(ctx, info)) if general else None
+    g.out("checkout", "-b", name)
+    fragment = ctx.path("changes") / branches.fragment_name(child_info)
+    if f"{kind}-{slug}" == first and "feat" in cfg["changes"]["required_for"] and not fragment.exists():
+        _write_fragment(ctx, child_info, [])  # SPEC-0037/AC-10: the parent gets no commit of its own
+    g.push(name)
+    ctx.tracer.event("branch.start", branch=name, parent=parent)
+    say(f"✓ Rama hija {name} creada desde {parent}")
+    return name
+
+
+def _closing_sync(ctx: Ctx) -> bool:
+    """Whether a merge of ``development`` is being concluded (what ``mth sync`` leaves after conflicts)."""
+    g = ctx.git
+    return g.ok("rev-parse", "--verify", "--quiet", "MERGE_HEAD") \
+        and g.is_ancestor("MERGE_HEAD", g.remote_ref(ctx.cfg.development))
+
+
+def _write_fragment(ctx: Ctx, info: branches.BranchInfo, refs: list[str]) -> None:
+    """The changelog fragment of the top-level branch of ``info``."""
+    frag_path = ctx.path("changes") / branches.fragment_name(info)
+    try:
+        frag_path.parent.mkdir(parents=True, exist_ok=True)
+        frag_path.write_text(changelog.template(info.kind, refs, ctx.cfg.vocab), encoding="utf-8")
+    except OSError as error:
+        raise MthError(f"No se pudo crear el fragmento {frag_path.name}: {error}.") from error
+    say(f"· Fragmento creado: {frag_path.relative_to(ctx.root)} (complétalo antes de integrar)")
 
 
 # -- commit -------------------------------------------------------------------
@@ -439,9 +538,19 @@ def commit(ctx: Ctx, ctype: str, scope: str | None, summary: str, body: str,
     branch = g.current_branch()
     if branch in (cfg.main, cfg.development):
         raise MthError(f"No se hace commit directamente en {branch}.", hint="Trabaja en una rama (skill mth-branch).")
+    try:
+        info = branches.parse(branch, cfg)
+    except MthError:
+        info = None  # a branch outside the model has no plan gate
+    if info and not info.is_child and not _closing_sync(ctx):
+        with traced(ctx, branch, "commit"):
+            if general_plan(ctx, info):  # SPEC-0037/AC-11; concluding a merge of development is allowed
+                raise MthError(f"{branch} es una rama padre: no recibe commits propios.", hint="Trabaja en una rama hija.")
     if not g.has_staged():
         raise MthError("No hay cambios en el área de preparación.",
                        hint="Añade con `git add <rutas>` solo los cambios de este tema.")
+    if info is not None:
+        ready.require_traced(g, ctx.tracer, branch, ready.tree(g))  # SPEC-0038/AC-03
     message = commits.build(ctype, scope, summary, body, refs, breaking)
     errors = commits.validate(message, cfg, ctx.registry())
     if errors:
@@ -488,8 +597,13 @@ def sync(ctx: Ctx) -> None:
 
 # -- integrate ----------------------------------------------------------------
 def integrate(ctx: Ctx, title: str, summary: str) -> None:
-    """Merge the current work branch into its target through a PR."""
+    """Merge the current work branch into its target with a local merge commit and push it (SPEC-0039).
+
+    Raises:
+        MthError: A gate fails, or the merge or the push is refused; the remote target is not changed.
+    """
     g, cfg = ctx.git, ctx.cfg
+    integration.resume_interrupted(ctx)
     branch = g.current_branch()
     info = branches.parse(branch, cfg)
     if info is None:
@@ -504,38 +618,43 @@ def integrate(ctx: Ctx, title: str, summary: str) -> None:
     g.fetch()
     if not g.remote_has(target):
         raise MthError(f"La rama destino {target} no existe en {g.remote}.")
-    if g.remote_has(branch) and g.is_ancestor(g.remote_ref(branch), g.remote_ref(target)) \
-            and g.sha("HEAD") == g.sha(g.remote_ref(branch)) and g.sha("HEAD") != g.sha(g.remote_ref(target)):
+    if integration.is_merged(ctx, g.sha("HEAD"), target):  # the remote branch may be gone already
         say(f"· {branch} ya está integrada en {target}: se completa la limpieza")
         _finish_integration(ctx, branch, target)
         return
-    hub = ctx.ready_forge()  # before any gate or push
     _require_synced(ctx, target)
     if not info.is_child:
         _require_no_children(ctx, branch)
     _gate_plan(ctx, info)
+    with traced(ctx, branch, "integrate"):
+        general = None if info.is_child else general_plan(ctx, info)
+        if general and (pending := planflow.pending_phases(general[1], integrated(ctx, info))):  # SPEC-0037/AC-06
+            raise MthError(f"Faltan fases del plan general: {', '.join(pending)}.",
+                           hint="Intégralas o anota en el Registro de ejecución «Descartada: `rama` — motivo».")
     found = _gate_commits(ctx, f"{g.remote_ref(target)}..HEAD")
     for line in grouping_warnings(ctx, found):  # SPEC-0035: evidence for the reviewers, never a gate
         warn(line)
     frag = _fragment(ctx, info)
     _gate_trace(ctx)
     _gate_secrets(ctx, f"{g.remote_ref(target)}..HEAD")
-    reviews = _review(ctx, info, branch)
+    head, committed = g.sha("HEAD"), g.sha("HEAD^{tree}")
+    reviews = _review(ctx, info, branch, committed)
     tests = _gate_tests(ctx)
+    require_objectives(ctx, info, branch)
+    ready.require_traced(g, ctx.tracer, branch, committed)  # SPEC-0038/AC-04: integrate exactly what was verified
 
+    if target == cfg.development:
+        integration.require_green_ci(ctx, branch, info.kind == "fix" and not info.is_child)
+    integration.require_unmoved(ctx, branch, head)
     g.push(branch)
     refs = list(dict.fromkeys((frag.refs if frag else []) + [r for _, m in found for r in commits.refs_of(m)]))
-    if hub is None:  # SPEC-0016: the forge part is manual; never merge without checking the CI
-        _integrate_manual(ctx, branch, target, title, _pr_body(summary, refs, frag, tests, reviews),
-                          _merge_message(title, 0, branch, target, found, frag.refs if frag else [])[1])
-        return
-    number = hub.ensure_pr(branch, target, title, _pr_body(summary, refs, frag, tests, reviews))
-    hub.wait_checks(number, cfg["ci"]["required"])
-    subject, body = _merge_message(title, number, branch, target, found, frag.refs if frag else [])
-    hub.merge(number, subject, body)
-    ctx.tracer.event("integrate", branch=branch, target=target, pr=number)
-    _finish_integration(ctx, branch, target)
-    say(f"✓ {branch} integrada en {target} (PR #{number}); rama borrada, historia conservada")
+    report = _integration_report(summary, refs, frag, tests, reviews)
+    subject, body = _merge_message(title, 0, branch, target, found, frag.refs if frag else [], report)
+    message = f"{subject}\n\n{body}\n"
+    _gate_secrets_text(ctx, message)  # free text and reviewers' words: no range scan sees a message
+    integration.merge_branch(ctx, branch, target, message, head)
+    ctx.tracer.event("integrate", branch=branch, target=target, sha=g.sha(target))
+    say(f"✓ {branch} integrada en {target}; rama borrada, historia conservada")
 
 
 def _write_request(ctx: Ctx, name: str, text: str) -> Path:
@@ -545,22 +664,12 @@ def _write_request(ctx: Ctx, name: str, text: str) -> Path:
     return path.relative_to(ctx.root)
 
 
-def _integrate_manual(ctx: Ctx, branch: str, target: str, title: str, body: str, merge_body: str) -> None:
-    """Local part of an integration when the forge is not driven by gh or glab: prepare the merge request, never merge."""
-    cfg = ctx.cfg
-    path = _write_request(ctx, branch, f"# {title}\n\n{body}\n## Mensaje del merge commit\n\n```\n{title}\n\n{merge_body}\n```\n")
-    ctx.tracer.event("integrate.manual", branch=branch, target=target, forge=cfg.forge)
-    say(f"✓ Gates locales superados y {branch} subida; no se fusiona (forge = {cfg.forge}, mth no puede comprobar la CI).")
-    say("Pasos manuales:")
-    say(f"  1. Abre un MR {branch} → {target} con el título y la descripción de {path}.")
-    say("  2. Espera a que la CI esté en verde.")
-    say("  3. Fusiona con merge commit (sin squash ni rebase), usando el mensaje del final de ese fichero.")
-    say(f"  4. Vuelve a ejecutar `mth integrate` con los mismos argumentos: detecta el merge y limpia {branch}.")
-
-
 def _finish_integration(ctx: Ctx, branch: str, target: str) -> None:
     g = ctx.git
     g.fetch()
+    if g.remote_has(branch) and not g.is_ancestor(g.remote_ref(branch), g.remote_ref(target)):
+        raise MthError(f"{g.remote}/{branch} tiene commits que no están en {target}: no se borra.",
+                       hint="Actualiza tu copia de la rama e intégralos, o llévalos a otra rama.")
     g.checkout_synced(target)
     g.delete_branch(branch)
 
@@ -599,6 +708,11 @@ def _apply_release(ctx: Ctx, version: str, fragments: list[changelog.Fragment]) 
         Path(fh.name).unlink(missing_ok=True)
 
 
+def _merge_back(ctx: Ctx, tag: str) -> None:
+    title = f"chore(release): merge {tag} into {ctx.cfg.development}"
+    integration.merge_back(ctx, tag, f"{title}\n\nMerge {ctx.cfg.main} into {ctx.cfg.development} after {tag}.\n\nRefs: {commits.NO_REFS}\n")
+
+
 def _publish(ctx: Ctx, hub: forge.Forge, head: str, version: str, found: list[tuple[str, str]]) -> None:
     """head → main (merge commit), tag, forge release, head → development, delete head."""
     g, cfg = ctx.git, ctx.cfg
@@ -622,12 +736,7 @@ def _publish(ctx: Ctx, hub: forge.Forge, head: str, version: str, found: list[tu
 
     # main ⊆ development: development always contains every tagged release.
     if not g.is_ancestor(g.remote_ref(cfg.main), g.remote_ref(cfg.development)):
-        back_title = f"chore(release): merge {tag} into {cfg.development}"
-        number = hub.ensure_pr(cfg.main, cfg.development, back_title,
-                               f"Integra {tag} de {cfg.main} en {cfg.development}.\n")
-        hub.wait_checks(number, cfg["ci"]["required"])
-        hub.merge(number, f"{back_title} (#{number})",
-                  f"Merge {cfg.main} into {cfg.development} after {tag}.\n\nRefs: {commits.NO_REFS}")
+        _merge_back(ctx, tag)
     g.fetch()
     g.checkout_synced(cfg.development)
     g.delete_branch(head)
@@ -676,6 +785,8 @@ def _release_manual(ctx: Ctx, head: str, version: str) -> None:
     path = _write_request(ctx, f"release-v{version}", f"# chore(release): {tag}\n\n## Versión {tag}\n\n{notes}\n")
     merged = not on_remote or g.is_ancestor(g.remote_ref(head), g.remote_ref(main))
     tagged = _tag_on_main(g, tag, main)
+    if merged and tagged and not g.is_ancestor(g.remote_ref(main), g.remote_ref(cfg.development)):
+        _merge_back(ctx, tag)
     back = merged and g.is_ancestor(g.remote_ref(main), g.remote_ref(cfg.development))
     ctx.tracer.event("release.manual", version=version, head=head, forge=cfg.forge, merged=merged, tagged=tagged, back=back)
     if merged and tagged and back:
@@ -692,7 +803,7 @@ def _release_manual(ctx: Ctx, head: str, version: str) -> None:
     say(f"  {mark(merged)} 1. Abre un MR {head} → {main} (título y notas en {path}), espera a la CI y fusiona con merge commit.")
     say(f"  {mark(tagged)} 2. Etiqueta {main}: `{command}`.")
     say(f"  · 3. Publica la release {tag} en la forja con las notas de {path} (mth no puede comprobarlo).")
-    say(f"  {mark(back)} 4. Abre un MR {main} → {cfg.development} y fusiona con merge commit.")
+    say(f"  {mark(back)} 4. La vuelta a {cfg.development} la hace `mth release` al repetirlo, sin MR.")
     say("Si tu forja borra la rama de origen al fusionar, no importa: `mth release` retoma desde "
         f"{main}. Cuando acabes, vuelve a ejecutarlo: marca lo que git confirma y limpia.")
 
@@ -796,7 +907,7 @@ def hotfix_finish(ctx: Ctx) -> None:
         raise MthError("`mth hotfix finish` se ejecuta desde una rama hotfix de primer nivel.")
     if not forge.automated(cfg.forge):
         raise MthError(f"`mth hotfix finish` no está soportado con forge = {cfg.forge}.",
-                       hint="Cierra el hotfix a mano (MR a main, etiqueta y MR de vuelta a development) o usa forge = github o gitlab.")
+                       hint="Cierra el hotfix a mano (MR a main y etiqueta, y después lleva main a development) o usa forge = github o gitlab.")
     g.require_clean()
     hub = ctx.forge_client()  # before any gate, push or commit (SPEC-0034/AC-02)
     g.fetch()
@@ -811,8 +922,11 @@ def hotfix_finish(ctx: Ctx) -> None:
             raise MthError("Un hotfix solo publica versiones patch (bump: patch).")
         _check_version_files(ctx)
         _gate_trace(ctx)
-        _review(ctx, info, branch)
+        committed = g.sha("HEAD^{tree}")
+        _review(ctx, info, branch, committed)
         _gate_tests(ctx)
+        require_objectives(ctx, info, branch)
+        ready.require_traced(g, ctx.tracer, branch, committed)
         version = changelog.next_version(g.latest_version(cfg.tag_prefix), "patch")
         _apply_release(ctx, version, [frag])
         g.push(branch)
@@ -821,6 +935,9 @@ def hotfix_finish(ctx: Ctx) -> None:
         if not m:
             raise MthError(f"Falta el fragmento {frag_path.name}.", hint="Créalo con `mth changes new`.")
         version = m.group(1)
+        allowed = {str(p.relative_to(ctx.root)) for p in (ctx.path("changelog"), frag_path)}
+        allowed |= {v.path for v in _version_files(ctx)}
+        ready.require_release_commit(g, ctx.tracer, branch, version, allowed)  # SPEC-0038/FM-07
         say(f"· Reanudando la publicación de v{version}")
     found = ctx.own_commits(f"{g.remote_ref(cfg.main)}..HEAD")
     _publish(ctx, hub, branch, version, found)
@@ -861,12 +978,12 @@ def new_doc(ctx: Ctx, kind: str, title: str, category: str | None) -> Path:
 
 
 def _link_spec_to_fragment(ctx: Ctx, ident: str) -> None:
-    """Add a new spec to the current branch fragment when its refs are empty."""
+    """Add a new spec to the fragment of the top-level branch when its refs are empty (also from a child)."""
     try:
         info = branches.parse(ctx.git.current_branch(), ctx.cfg)
     except MthError:
         return
-    if info is None or info.is_child:
+    if info is None:
         return
     frag = ctx.path("changes") / branches.fragment_name(info)
     if not frag.is_file():

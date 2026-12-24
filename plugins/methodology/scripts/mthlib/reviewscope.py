@@ -15,13 +15,13 @@ GIT_TIMEOUT = 30  # seconds
 MAX_RAW = 16 << 20  # bytes of raw diff: past it nothing is reused
 
 
-def fingerprint(git: Git, base: str) -> str:
-    """Fingerprint of what ``HEAD`` contributes over ``base``.
+def fingerprint(git: Git, base: str, tree: str | None = None) -> str:
+    """Fingerprint of what ``HEAD``, or ``tree``, contributes over ``base``.
 
     Raises:
         MthError: Git fails or times out, or the diff is bigger than the limit (nothing may be reused then).
     """
-    data = git.raw_diff(base, GIT_TIMEOUT).encode("utf-8", "surrogateescape")
+    data = git.raw_diff(base, GIT_TIMEOUT, tree).encode("utf-8", "surrogateescape")
     if len(data) > MAX_RAW:
         raise MthError(f"Lo que aporta la rama supera {MAX_RAW >> 20} MiB de diff.", hint="Se exige revisión nueva.")
     return hashlib.sha256(data).hexdigest()

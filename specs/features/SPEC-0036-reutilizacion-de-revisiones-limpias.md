@@ -3,6 +3,7 @@
 - Estado: implementada
 - Fecha: 2026-12-03
 - Formato: compacto
+- Modificada por: [SPEC-0038](SPEC-0038-verificar-antes-de-commitear.md) (huella sobre el árbol de trabajo)
 - ADRs: [ADR-0037](../adr/process/ADR-0037-reutilizacion-de-revisiones-por-huella-del-diff.md), [ADR-0009](../adr/process/ADR-0009-el-numero-de-bloqueantes-lo-calcula-mth.md)
 - Sustituye a: —
 - Seguridad: entrada externa

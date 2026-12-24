@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "plugins" / "methodology" / "scripts"))
 
-from mthlib import gh, glab  # noqa: E402
+from mthlib import forge, gh, glab  # noqa: E402
 from mthlib.errors import MthError  # noqa: E402
 
 GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
@@ -42,13 +42,10 @@ class ForgeContract:
         patcher = mock.patch.dict(os.environ, env)
         patcher.start()
         self.addCleanup(patcher.stop)
-        for module in (gh, glab):
-            for name, value in (("_POLL_SECONDS", 0.0), ("_POLL_ATTEMPTS", 1), ("_CI_TIMEOUT", 0.0)):
-                if not hasattr(module, name):
-                    continue
-                p = mock.patch.object(module, name, value)
-                p.start()
-                self.addCleanup(p.stop)
+        for name, value in (("POLL_SECONDS", 0.0), ("POLL_ATTEMPTS", 1), ("CI_TIMEOUT", 0.0)):
+            p = mock.patch.object(forge, name, value)
+            p.start()
+            self.addCleanup(p.stop)
         self.git("init", "-q", "--bare", "-b", "main", str(self.remote), cwd=self.tmp)
         self.git("clone", "-q", str(self.remote), str(self.work), cwd=self.tmp)
         self.git("checkout", "-q", "-b", "main")

@@ -5,6 +5,7 @@
 - Formato: compacto
 - ADRs: [ADR-0022](../adr/security/ADR-0022-hook-de-precommit-y-workflow-de-ci-para-secretos.md)
 - Sustituye a: —
+- Modificada por: [SPEC-0039](SPEC-0039-integracion-local-y-unica-rama-protegida.md) (la CI usa la rama de integración configurada)
 
 ## Contexto
 
@@ -15,7 +16,7 @@
 ## Objetivo
 
 1. Con `secrets.hook = "on"`, un commit con un secreto preparado se rechaza antes de entrar en el historial.
-2. Con `secrets.ci = "on"`, cada PR y cada push a `main` y `development` se escanea en la CI.
+2. Con `secrets.ci = "on"`, cada PR y cada push a `main` y la rama de integración configurada se escanea en la CI.
 3. Un repo adoptado se entera de que falta decidir ambas piezas, sin cambiarle nada solo.
 
 ## Fuera de alcance
@@ -51,7 +52,7 @@
 ### Workflow de CI
 
 - Plantilla: `plugins/methodology/templates/workflows/secrets.yml`. `mth` la escribe en `.github/workflows/secrets.yml` con la ruta de `secrets.baseline` sustituida.
-- Escanea el rango del PR (`base..head`) y el de cada push a `main` y `development`. Descarga el binario de `gitleaks` con versión y suma de comprobación fijadas y no usa acciones de terceros para escanear; las acciones que usa van fijadas por SHA.
+- Escanea el rango del PR (`base..head`) y el de cada push a `main` y la rama de integración configurada. Descarga el binario de `gitleaks` con versión y suma de comprobación fijadas y no usa acciones de terceros para escanear; las acciones que usa van fijadas por SHA.
 - Solo se escribe con `secrets.ci = "on"`, `forge = github` y `ci.required = true`. Lleva una marca en su primera línea: sin ella el fichero es ajeno y no se toca.
 
 ### Entrevista y brechas
@@ -88,7 +89,7 @@
 - **AC-06**: MIENTRAS `hooks.pre_commit = "own"`, un hook `pre-commit` ajeno DEBE quedar intacto; con `replace` DEBE renombrarse a `pre-commit.pre-mth` (y fallar sin tocar nada si la copia existe); con `chain` DEBE renombrarse a `pre-commit.local` y ejecutarse primero, rechazando el commit si lo rechaza o si falta o no es ejecutable.
 - **AC-07**: SI el directorio de hooks está dentro del árbol de trabajo, ENTONCES `replace` y `chain` DEBEN fallar con la instrucción de añadir `mth secrets --staged` al hook del gestor, sin modificar nada.
 - **AC-08**: CUANDO se instala el hook dos veces, `mth` DEBE dejar el mismo resultado que con una.
-- **AC-09**: La plantilla `secrets.yml` DEBE escanear cada `pull_request` y cada `push` a `main` y `development` aunque el hook no se haya ejecutado, tener permisos de solo lectura, descargar `gitleaks` con versión y SHA-256 fijados y con tiempo máximo, reintentos acotados y un límite de tiempo del job, fijar por SHA cada acción que use y no usar acciones de terceros para escanear.
+- **AC-09**: La plantilla `secrets.yml` DEBE escanear cada `pull_request` y cada `push` a `main` y la rama de integración configurada aunque el hook no se haya ejecutado, tener permisos de solo lectura, descargar `gitleaks` con versión y SHA-256 fijados y con tiempo máximo, reintentos acotados y un límite de tiempo del job, fijar por SHA cada acción que use y no usar acciones de terceros para escanear.
 - **AC-10**: MIENTRAS `secrets.ci = "on"`, `forge = github` y `ci.required = true`, `mth` DEBE escribir `.github/workflows/secrets.yml` desde la plantilla con `secrets.baseline` sustituida; un fichero existente sin la marca NO DEBE sobrescribirse.
 - **AC-11**: SI `secrets.baseline` empieza por `-` o contiene `..` o caracteres distintos de letras, cifras, `.`, `_`, `-` o `/`, ENTONCES, con `secrets.ci = "on"`, la carga de la configuración DEBE fallar nombrando la clave y `mth` NO DEBE escribir el workflow; SI el workflow existente no se puede leer, ENTONCES `mth doctor` DEBE informar del estado `invalid` sin detenerse.
 - **AC-12**: MIENTRAS `secrets.hook = ""`, `mth update --plan` DEBE listar la brecha `secretos-hook` de clase `decision`; y MIENTRAS `secrets.ci = ""` con GitHub y `ci.required = true`, la brecha `secretos-ci`; decididas o sin esas condiciones NO DEBEN listarse.

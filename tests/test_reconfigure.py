@@ -95,6 +95,7 @@ class ReconfigureTests(unittest.TestCase):
     tearDown = test_mth.EndToEndTests.tearDown
     git = test_mth.EndToEndTests.git
     mth = test_mth.EndToEndTests.mth
+    mark_verified = test_mth.EndToEndTests.mark_verified
 
     EXTRA = '\n[work]\ndirs = ["bench"]\n\n[ids.RFC]\npattern = \'RFC-\\d{3}\'\ndefined_in = ["rfcs/**/*.md"]\n'
 

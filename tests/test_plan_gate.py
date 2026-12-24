@@ -20,6 +20,63 @@ from test_plans import text as plan_text  # noqa: E402
 from test_update import UpdateTestCase  # noqa: E402
 
 BASE = 'version = 1\n[commands]\ntest = ""\n'
+GENERAL = """# PLAN-0001 · Demo
+
+- Estado: borrador
+- Fecha: 2026-12-24
+- Acordado con: —
+- Refs: —
+- Rama: —
+
+## Idea
+
+Algo.
+
+## Decisiones acordadas
+
+1. Hecho.
+
+## Objetivos
+
+| ID | Fase | Objetivo funcional | Se comprueba con |
+|---|---|---|---|
+| O-01 | 1 | Hay guía | La guía |
+| O-02 | 2 | Hay código | Los tests |
+
+## Fases
+
+| Fase | Rama hija | Objetivo | Completa cuando |
+|---|---|---|---|
+| 1 | `docs-guide` | Documentar | Hay guía |
+| 2 | `feat-code` | Desarrollar | Hay código |
+
+## Agentes a instalar
+
+Ninguno.
+
+## Fuera de alcance
+
+- Nada.
+
+## Riesgos
+
+- Ninguno.
+
+## Preguntas abiertas
+
+Ninguna.
+
+## Registro de ejecución
+"""
+
+
+def fill(path: Path) -> None:
+    """Complete an empty branch plan."""
+    text = path.read_text(encoding="utf-8")
+    for name in ("Objetivo", "Pruebas", "Commits previstos"):
+        text = text.replace(f"## {name}\n", f"## {name}\n\nAlgo.\n")
+    text = text.replace("| Comprobación |\n|---|---|---|\n", "| Comprobación |\n|---|---|---|\n| B-01 | Algo | `true` |\n")
+    path.write_text(text.replace("|---|---|---|---|---|---|\n", "|---|---|---|---|---|---|\n| T-01 | 1 | `a.txt` | AC-01 |  | Hecho |\n"), encoding="utf-8")
 
 
 def set_required(text: str, table: str, value: str) -> str:
@@ -59,6 +116,7 @@ class GateFlowTests(unittest.TestCase):
     tearDown = test_mth.EndToEndTests.tearDown
     git = test_mth.EndToEndTests.git
     mth = test_mth.EndToEndTests.mth
+    mark_verified = test_mth.EndToEndTests.mark_verified
 
     def setUp(self):
         self.setUp_e2e()
@@ -117,19 +175,19 @@ class GateFlowTests(unittest.TestCase):
             cfg.write_text(re.sub(r'(\[autonomy\]\s*(?:#.*\n)*level = )"[^"]*"', rf'\1"{level}"', cfg.read_text()))
             self.git("add", "-A")
             self.mth("commit", "--type", "chore", "--summary", f"level {level}", "--body", "Set the level.", "--refs", "n/a")
-            self.assertIn("--plan", self.mth("branch", "feat", "x", ok=False), level)
+            self.assertIn("--plan", self.mth("branch", "fix", "x", ok=False), level)
             self.git("checkout", "-q", "chore/levels")
-        self.assertEqual(self.git("branch", "--list", "feat/x"), "")
+        self.assertEqual(self.git("branch", "--list", "fix/x"), "")
         self.mth("plan", "new", "demo")
-        self.assertIn("«borrador»", self.mth("branch", "feat", "x", "--plan", "PLAN-0001", ok=False))
-        self.assertEqual(self.git("branch", "--list", "feat/x"), "")
+        self.assertIn("«borrador»", self.mth("branch", "fix", "x", "--plan", "PLAN-0001", ok=False))
+        self.assertEqual(self.git("branch", "--list", "fix/x"), "")
         self.plan_file(1)
         self.mth("plan", "agree", "PLAN-0001")
-        self.mth("branch", "feat", "x", "--plan", "PLAN-0001")
-        self.assertEqual(self.git("branch", "--show-current"), "feat/x")
+        self.mth("branch", "fix", "x", "--plan", "PLAN-0001")
+        self.assertEqual(self.git("branch", "--show-current"), "fix/x")
         plan = (self.plans / "PLAN-0001-demo.md").read_text()
         self.assertIn("- Estado: en curso", plan)
-        self.assertIn("- Rama: `feat/x`", plan)
+        self.assertIn("- Rama: `fix/x`", plan)
         self.mth("branch", "chore", "free")  # chore needs no plan
 
     def test_the_branch_is_registered_before_it_is_created(self):
@@ -140,22 +198,22 @@ class GateFlowTests(unittest.TestCase):
         plan_id = self.agreed_plan()
         self.plans.chmod(0o500)
         try:  # tearDown runs before cleanups: restore the permissions here
-            out = self.mth("branch", "feat", "x", "--plan", plan_id, ok=False)
+            out = self.mth("branch", "fix", "x", "--plan", plan_id, ok=False)
         finally:
             self.plans.chmod(0o700)
         self.assertIn("No se pudo escribir", out)
-        self.assertEqual(self.git("branch", "--list", "feat/x"), "")
-        self.assertEqual(self.git("ls-remote", "--heads", "origin", "feat/x"), "")
+        self.assertEqual(self.git("branch", "--list", "fix/x"), "")
+        self.assertEqual(self.git("ls-remote", "--heads", "origin", "fix/x"), "")
 
     def test_transitions_and_gate_denials_are_traced(self):
         # verifies: SPEC-0023/AC-20
         plan_id = self.agreed_plan()
-        self.mth("branch", "feat", "x", "--plan", plan_id)
+        self.mth("branch", "fix", "x", "--plan", plan_id)
         (self.work / "x.txt").write_text("x")
         self.git("add", "-A")
         self.mth("commit", "--type", "chore", "--summary", "add x", "--body", "A file.", "--refs", "n/a")
         plan = self.plans / "PLAN-0001-demo.md"
-        plan.write_text(plan.read_text().replace("- Rama: `feat/x`", "- Rama: —"))
+        plan.write_text(plan.read_text().replace("- Rama: `fix/x`", "- Rama: —"))
         self.mth("integrate", "--title", "feat(x): add x", "--summary", "x", ok=False)
         self.mth("plan", "done", plan_id)
         trace = (self.work / ".git" / "mth" / "trace.jsonl").read_text()
@@ -166,24 +224,32 @@ class GateFlowTests(unittest.TestCase):
         # verifies: SPEC-0023/AC-10
         # verifies: SPEC-0023/FM-08
         self.agreed_plan()
-        self.mth("branch", "feat", "x", "--plan", "PLAN-0001")
+        self.mth("branch", "fix", "x", "--plan", "PLAN-0001")
         (self.work / "x.txt").write_text("x")
         self.git("add", "-A")
         self.mth("commit", "--type", "chore", "--summary", "add x", "--body", "A file.", "--refs", "n/a")
         plan = self.plans / "PLAN-0001-demo.md"
         listed = plan.read_text()
-        plan.write_text(listed.replace("- Rama: `feat/x`", "- Rama: —"))
+        plan.write_text(listed.replace("- Rama: `fix/x`", "- Rama: —"))
         self.assertIn("no tiene un plan «en curso»", self.mth("integrate", "--title", "feat(x): add x", "--summary", "x", ok=False))
         plan.write_text(listed)
-        self.assertEqual(self.git("ls-remote", "--heads", "origin", "feat/x").split()[0] != self.git("rev-parse", "HEAD"), True)
+        self.assertEqual(self.git("ls-remote", "--heads", "origin", "fix/x").split()[0] != self.git("rev-parse", "HEAD"), True)
         self.assertIn("Plan: PLAN-0001", self.mth("integrate", "--title", "feat(x): add x", "--summary", "x"))
         self.assertEqual(self.git("branch", "--show-current"), "development")
 
+    def general_plan(self) -> Path:
+        path = self.plans / "PLAN-0001-demo.md"
+        path.write_text(GENERAL, encoding="utf-8")
+        self.mth("plan", "agree", "PLAN-0001")
+        return path
+
     def test_a_child_branch_uses_the_plan_of_its_parent(self):
         # verifies: SPEC-0023/AC-10
-        self.agreed_plan()
+        self.general_plan()
         self.mth("branch", "feat", "x", "--plan", "PLAN-0001")
-        self.mth("branch", "fix", "bug", "--child")
+        self.mth("plan", "child", "PLAN-0001", "docs-guide")
+        fill(next((self.plans / "PLAN-0001-demo").glob("*.md")))
+        self.mth("branch", "docs", "guide", "--child")
         (self.work / "y.txt").write_text("y")
         self.git("add", "-A")
         self.mth("commit", "--type", "chore", "--summary", "add y", "--body", "A file.", "--refs", "n/a")
@@ -204,12 +270,12 @@ class GateFlowTests(unittest.TestCase):
         self.plans.mkdir(parents=True, exist_ok=True)
         (self.plans / "PLAN-0001-roto.md").write_text("basura")
         self.assertIn("PLAN-0001-roto.md", self.mth("plan", "list"))
-        self.assertIn("PLAN-0001-roto.md", self.mth("branch", "feat", "x", "--plan", "PLAN-0001", ok=False))
+        self.assertIn("PLAN-0001-roto.md", self.mth("branch", "fix", "x", "--plan", "PLAN-0001", ok=False))
 
     def test_a_plan_id_is_not_a_valid_commit_reference(self):
         # verifies: SPEC-0023/AC-08
         self.agreed_plan()
-        self.mth("branch", "feat", "x", "--plan", "PLAN-0001")
+        self.mth("branch", "fix", "x", "--plan", "PLAN-0001")
         (self.work / "x.txt").write_text("x")
         self.git("add", "-A")
         self.mth("commit", "--type", "feat", "--summary", "add x", "--body", "A file.", "--refs", "PLAN-0001", ok=False)
@@ -217,13 +283,13 @@ class GateFlowTests(unittest.TestCase):
     def test_status_lists_open_plans_and_warns_about_a_branch_without_one(self):
         # verifies: SPEC-0023/AC-13
         self.agreed_plan()
-        self.mth("branch", "feat", "x", "--plan", "PLAN-0001")
+        self.mth("branch", "fix", "x", "--plan", "PLAN-0001")
         status = self.mth("status")
         self.assertIn("Planes abiertos (.work/plans/): PLAN-0001 en curso: Demo", status)
         self.assertNotIn("⚠ La rama", status)
         plan = self.plans / "PLAN-0001-demo.md"
-        plan.write_text(plan.read_text().replace("- Rama: `feat/x`", "- Rama: —"))
-        self.assertIn("⚠ La rama feat/x no tiene un plan «en curso»", self.mth("status"))
+        plan.write_text(plan.read_text().replace("- Rama: `fix/x`", "- Rama: —"))
+        self.assertIn("⚠ La rama fix/x no tiene un plan «en curso»", self.mth("status"))
 
     def test_doctor_checks_the_planner_role(self):
         # verifies: SPEC-0023/AC-14

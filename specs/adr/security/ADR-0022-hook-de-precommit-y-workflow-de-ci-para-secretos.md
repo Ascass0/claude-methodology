@@ -22,6 +22,8 @@
 6. Decididas, `mth update` corrige el hook y el workflow que falten o estén desactualizados (brecha automática) y `mth doctor` informa de su estado y de la versión de `gitleaks` (mínima 8.19.0). [script]
 7. La protección de rama debe exigir la comprobación del workflow: una rama puede editarlo o borrarlo en su propio PR. `revisor-adr` ya vigila `.github/workflows/**` por `review.paths`. [criterio]
 
+Modificado por [ADR-0040](../process/ADR-0040-integracion-local-y-unica-rama-protegida.md): la CI escanea los push a `main` y a la rama de integración configurada.
+
 ## Rechazado
 
 - Hook que deja pasar sin `gitleaks`: contradice ADR-0020 («no se da por limpio») y «denegar, no degradar».

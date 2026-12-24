@@ -5,6 +5,7 @@
 - Formato: compacto
 - ADRs: [ADR-0031](../adr/process/ADR-0031-los-commits-se-hacen-al-terminar-el-desarrollo.md), [ADR-0032](../adr/process/ADR-0032-plan-verify-compara-con-una-linea-base.md)
 - Sustituye a: —
+- Modificada por: [SPEC-0037](SPEC-0037-planes-en-dos-niveles.md) (las tareas pueden ser las de un plan de rama)
 - Seguridad: ninguna
 
 ## Contexto
