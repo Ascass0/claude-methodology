@@ -223,13 +223,15 @@ Además:
 ## 11. Autonomía
 <!-- fases: nucleo -->
 
-- Se trabaja de forma autónoma: crear ramas, commits, integrar, publicar y lanzar skills NO requiere permiso. Es `autonomy.level = full`, el valor por defecto.
-- Un repo con supervisión elige `until-pr` (integrar y publicar piden confirmación) o `supervised` (además, cada rama nueva, commit y push). Una confirmación rechazada NO DEBE sortearse por otra vía. [hook: el guard pide la confirmación; criterio: no sortearla]
+- Se trabaja de forma autónoma: crear ramas, commits, integrar, publicar y lanzar skills NO requiere permiso. Es `autonomy.level = full` (por defecto).
+- Un repo elige `until-pr` (integrar y publicar piden confirmación) o `supervised` (además, cada rama nueva, commit y push). Una confirmación rechazada NO DEBE sortearse por otra vía. [hook: el guard la pide; criterio: no sortearla]
 - La autonomía se apoya en gates deterministas: no se integra con tests en rojo, trazabilidad rota, revisiones pendientes ni CI en rojo. [script]
+- Con un plan acordado NO DEBE preguntarse si se continúa. [hook]
 - Se DEBE detener el trabajo y avisar solo si:
   1. dos specs o principios se contradicen y la precedencia no lo resuelve;
   2. un gate falla tres veces seguidas por la misma causa;
-  3. la tarea exige algo fuera de las specs con impacto irreversible (borrar datos, publicar fuera del flujo, tocar credenciales o infraestructura compartida).
+  3. la tarea exige algo fuera de las specs con impacto irreversible (borrar datos, publicar fuera del flujo, tocar credenciales o infraestructura compartida);
+  4. cambia el plan o lo pide la persona (`mth plan pause`).
 - Ante una ambigüedad menor: la interpretación más conservadora, documentada en la spec o el PR, y se continúa.
 
 ## 12. Proporcionalidad
