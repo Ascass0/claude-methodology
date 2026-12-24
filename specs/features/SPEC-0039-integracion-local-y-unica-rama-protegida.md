@@ -1,6 +1,6 @@
 # SPEC-0039 · Integración local y única rama protegida
 
-- Estado: aprobada
+- Estado: implementada
 - Fecha: 2026-12-24
 - Formato: compacto
 - ADRs: [ADR-0040](../adr/process/ADR-0040-integracion-local-y-unica-rama-protegida.md)
@@ -48,6 +48,14 @@
 - **CI generada:** las plantillas se disparan en el nombre configurado de `development`.
 - **Adopción:** `mth init --github` crea el ruleset solo de `main`.
 - **Repos adoptados:** `mth update` detecta la protección de `development`, explica el cambio y pide confirmación una vez antes de quitarla en GitHub; en GitLab y sin forja muestra los pasos manuales.
+- **Retirada:** solo con `mth github --unprotect-development`, que el guard confirma con la persona con cualquier `autonomy.level`; modifica únicamente el ruleset que creó `mth`. Sin esa opción, `mth github` conserva lo que el ruleset ya protege.
+- **Brechas de `mth update`:**
+
+| Brecha | Clase | Se informa cuando |
+|---|---|---|
+| `flujo` | decisión | `flow_model` es anterior a 2: resume el flujo nuevo (SPEC-0037 a 0039); al aceptarlo se anota `flow_model = 2` |
+| `proteccion-development` | decisión | La forja responde que `development` exige PR/MR |
+| `ci-push` | informativa | `ci.required`, hay forja y el último commit de `development` no tiene ninguna ejecución |
 
 ## Modos de fallo
 
@@ -62,6 +70,9 @@
 | FM-09 | El mensaje del merge contiene un secreto | No se fusiona | AC-13 |
 | FM-10 | El push no responde | Se comprueba si llegó; si no, se deshace el merge | AC-03 |
 | FM-11 | El merge falla sin conflicto | Se muestra la causa de git, sin crear rama `chore/` | AC-11 |
+| FM-12 | La protección no se puede consultar | No se informa la brecha; `mth integrate` nombra la protección si el push se rechaza | AC-09 |
+| FM-13 | `development` la protege algo que `mth` no creó | No se toca; se indica que se quite a mano | AC-09 |
+| FM-14 | La retirada pedida no se puede hacer o `development` sigue protegida | `mth github --unprotect-development` falla y dice que sigue protegida | AC-09 |
 | FM-04 | Interrupción entre merge y limpieza | Repetir `mth integrate` completa sin un segundo merge | AC-04 |
 | FM-05 | La persona no confirma quitar la protección | No se toca; `mth` explica que el push a `development` fallará | AC-09 |
 
@@ -79,4 +90,7 @@
 - **AC-10**: CUANDO se adopta un repo, `mth` DEBE proteger en la forja solo `main`.
 - **AC-11**: SI la vuelta a `development` tiene conflictos, ENTONCES `mth` DEBE abortar el merge y crear la rama `chore/` de vuelta, y repetir el comando DEBE completar la publicación.
 - **AC-13** [SEG]: SI `secrets.mode = "block"` y el mensaje del merge contiene un secreto, ENTONCES `mth` NO DEBE fusionar.
+- **AC-14**: CUANDO un repo adoptado tiene `flow_model` anterior a 2, `mth update --plan` DEBE informar el cambio de flujo como brecha.
+- **AC-15** [SEG]: CUANDO se invoca `mth github --unprotect-development`, el guard DEBE pedir confirmación a la persona con cualquier `autonomy.level`.
+- **AC-16**: SI `ci.required = true` y el último commit de `development` no tiene ejecución de CI, ENTONCES `mth doctor` y `mth update` DEBEN avisarlo.
 - **AC-12**: CUANDO se integra, el mensaje del merge DEBE contener la verificación y el resultado de cada revisor.
