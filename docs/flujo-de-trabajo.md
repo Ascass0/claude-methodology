@@ -33,6 +33,12 @@ Los planes viven en `.work/`, local: nunca se commitean ni se suben. Lo decidido
 4. Por cada hija de desarrollo: plan de rama, desarrollo completo sin commitear, verificación y revisión, commits temáticos, merge en la padre.
 5. Comprobación del conjunto y merge de la padre en `development`.
 
+## Objetivos y continuidad
+
+- Cada plan tiene objetivos medibles: funcionales en el general, comprobables por comando en el de rama.
+- Una rama se fusiona solo con los suyos cumplidos.
+- Con el plan general acordado no se pregunta si continuar. Se para solo por contradicción, tres fallos iguales, algo irreversible, cambio del plan o petición de la persona.
+
 ## Commits
 
 - Primero se termina y se comprueba todo; después se reparte en commits.
@@ -49,3 +55,4 @@ Los planes viven en `.work/`, local: nunca se commitean ni se suben. Lo decidido
 - Planes: [SPEC-0037](../specs/features/SPEC-0037-planes-en-dos-niveles.md)
 - Verificar antes de commitear: [SPEC-0038](../specs/features/SPEC-0038-verificar-antes-de-commitear.md)
 - Integración y protección: [SPEC-0039](../specs/features/SPEC-0039-integracion-local-y-unica-rama-protegida.md)
+- Objetivos y ejecución continua: [SPEC-0040](../specs/features/SPEC-0040-objetivos-medibles-y-ejecucion-continua-del-plan.md)
