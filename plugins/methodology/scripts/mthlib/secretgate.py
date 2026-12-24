@@ -112,7 +112,7 @@ def parse_report(text: str) -> list[Finding]:
 
 
 def scan(root: Path, rev_range: str | None, baseline: Path | None, report_copy: Path | None = None,
-         staged: bool = False) -> list[Finding]:
+         staged: bool = False, directory: Path | None = None) -> list[Finding]:
     """Run gitleaks over a commit range, the whole history or what is staged, and return the findings.
 
     Args:
@@ -120,6 +120,7 @@ def scan(root: Path, rev_range: str | None, baseline: Path | None, report_copy: 
         rev_range: ``git log`` range to scan, or None for the whole history.
         baseline: Accepted findings to ignore; used only if the file exists.
         report_copy: Where to store the redacted report (to write the baseline).
+        directory: Scan the files of this directory instead of the git history.
         staged: Scan only what is staged (``--pre-commit --staged``, SPEC-0024); ``rev_range`` is ignored.
 
     Raises:
@@ -128,12 +129,15 @@ def scan(root: Path, rev_range: str | None, baseline: Path | None, report_copy: 
     resolved = resolve()
     with tempfile.TemporaryDirectory(prefix="mth-secrets-") as tmp:
         report = Path(tmp) / "report.json"
-        args = [str(resolved.path), "git", str(root), "--redact", "--no-banner", "--exit-code", str(EXIT_LEAKS),
+        source = ["git", str(root)] if directory is None else ["dir", str(directory)]
+        args = [str(resolved.path), *source, "--redact", "--no-banner", "--exit-code", str(EXIT_LEAKS),
                 "--report-format", "json", "--report-path", str(report)]
         if staged:
             args += ["--pre-commit", "--staged"]
         elif rev_range:
             args.append(f"--log-opts={rev_range}")
+        if directory is not None and (root / ".gitleaks.toml").is_file():  # gitleaks would look for it in ``directory``
+            args += ["--config", str(root / ".gitleaks.toml")]
         if baseline is not None and baseline.is_file():
             args += ["--baseline-path", str(baseline)]
         done = run(args, cwd=root, check=False, timeout=SCAN_TIMEOUT)
@@ -164,6 +168,22 @@ def enforce(root: Path, section: dict[str, Any], rev_range: str | None) -> None:
         more = f"\n  … y {len(found) - 50} más" if len(found) > 50 else ""
         raise MthError(f"Secretos en el historial ({len(found)} hallazgos):\n{listing}{more}",
                        hint="Rota el secreto en su servicio y retíralo del código. Los valores no se imprimen.")
+
+
+def enforce_text(root: Path, section: dict[str, Any], text: str) -> None:
+    """Fail on a secret in ``text``, a message about to enter shared history.
+
+    Raises:
+        MthError: There are findings, or the scan could not run.
+    """
+    with tempfile.TemporaryDirectory(prefix="mth-message-") as tmp:
+        (Path(tmp) / "message.txt").write_text(text, encoding="utf-8")
+        found = scan(root, None, baseline_path(root, section), directory=Path(tmp))
+    if found:
+        listing = "\n".join(f"  - {f.rule} · línea {f.line}" for f in found[:50])
+        raise MthError(f"Secretos en el mensaje del merge ({len(found)} hallazgos):\n{listing}",
+                       hint="Quítalos del título, el resumen, el fragmento o el informe del revisor. "
+                            "Los valores no se imprimen.")
 
 
 def _adds_content(root: Path) -> bool:

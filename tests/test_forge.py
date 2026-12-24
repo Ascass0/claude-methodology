@@ -188,29 +188,21 @@ class ManualForgeTests(unittest.TestCase):
     def remote_files(self, ref: str, path: str) -> str:
         return self.git("ls-tree", "--name-only", f"origin/{ref}", path)
 
-    def test_integrate_prepares_the_merge_request_and_never_merges(self):
+    def test_integrate_merges_locally_and_warns_that_no_ci_is_checked(self):
         # verifies: SPEC-0016/AC-05
+        # verifies: SPEC-0039/AC-01
         self.mth("branch", "chore", "tidy")
         (self.work / "tidy.txt").write_text("t")
         self.git("add", "-A")
         self.mth("commit", "--type", "chore", "--summary", "tidy up", "--body", "Tidy.", "--refs", "n/a")
         before = self.git("rev-parse", "origin/development")
+        # Failing gates still fail: a bad title is refused before anything is merged.
+        self.assertIn("Título inválido", self.mth("integrate", "--title", "tidy up", "--summary", "x", ok=False))
+        self.assertEqual(self.git("rev-parse", "origin/development"), before)
         out = self.mth("integrate", "--title", "chore: tidy up", "--summary", "Orden.")
         self.assert_no_gh()
-        self.assertIn("Pasos manuales", out)
-        self.assertIn("forge = none", out)
-        request = (self.work / ".work/merge-request/chore-tidy.md").read_text()
-        self.assertTrue(request.startswith("# chore: tidy up"))
-        self.assertIn("Orden.", request)
-        self.assertEqual(self.git("rev-parse", "origin/development"), before)  # nothing merged
-        self.assertIn("chore/tidy", self.git("ls-remote", "--heads", "origin", "chore/tidy"))  # branch is on the forge
-        self.assertEqual(self.git("branch", "--show-current"), "chore/tidy")
-        # Failing gates still fail: a bad title is refused before anything is prepared.
-        self.assertIn("Título inválido", self.mth("integrate", "--title", "tidy up", "--summary", "x", ok=False))
-        # After the person merges, running it again recognises the merge and cleans up.
-        self.person_merges("chore/tidy", "development")
-        self.mth("integrate", "--title", "chore: tidy up", "--summary", "Orden.")
-        self.assert_no_gh()
+        self.assertIn("no se comprueba la CI", out)
+        self.assertEqual(self.git("rev-parse", "origin/development^1"), before)
         self.assertEqual(self.git("branch", "--show-current"), "development")
         self.assertEqual(self.git("branch", "--list", "chore/tidy"), "")
 
@@ -248,16 +240,13 @@ class ManualForgeTests(unittest.TestCase):
         self.git("fetch", "-q", "origin")
         self.git("tag", "-a", "v0.1.0", "-m", "v0.1.0", "origin/main")
         self.git("push", "-q", "origin", "v0.1.0")
-        out = self.mth("release")
-        self.assertIn("✓ 2.", out)
-        self.assertIn("· 4.", out)
-        self.person_merges("main", "development")
-        out = self.mth("release")
+        out = self.mth("release")  # merged and tagged: mth does the way back itself
         self.assert_no_gh()
         self.assertIn("publicada a mano", out)
         self.assertEqual(self.git("branch", "--show-current"), "development")
         self.assertEqual(self.git("ls-remote", "--heads", "origin", "release/v0.1.0"), "")
         self.assertEqual(self.remote_files("development", "changes/feat-widget.md"), "")
+        self.git("merge-base", "--is-ancestor", "origin/main", "origin/development")
 
     def test_release_resumes_when_the_forge_deleted_the_release_branch(self):
         # verifies: SPEC-0016/AC-07

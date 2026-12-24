@@ -27,6 +27,7 @@
 
 - **`mth integrate`:** mantiene sus gates (destino contenido, sin hijas abiertas, plan, mensajes, fragmento, trazabilidad, secretos del rango, revisiones, tests) y añade la huella verificada; después `git merge --no-ff` en el destino, push y borrado de la rama. No abre PR/MR.
 - **Mensaje del merge:** el título y el cuerpo actuales, sin el `(#N)` del PR, más la verificación y la tabla de revisión que hoy van en el PR.
+- **Rama de vuelta:** está exenta del gate de CI solo una `chore/merge-main-*` que contiene `main` y únicamente añade merges de `main` o `development`.
 - **Vuelta `main` → `development`:** en `mth release` y `mth hotfix finish`, merge local y push, sin gate de CI.
   - Push rechazado porque el destino avanzó: se repite el merge, con reintentos acotados.
   - Conflicto: se aborta el merge y se crea `chore/merge-main-vX-Y-Z` para resolverlo; su integración tampoco pasa el gate de CI y repetir el comando completa la publicación.
@@ -36,7 +37,8 @@
 |---|---|
 | Verde | Integra |
 | Rojo | Rechaza, salvo una `fix/` suelta; no depende de `ci.required` |
-| En curso, o sin ejecución todavía | Espera con el timeout de CI; si vence, es «desconocido» |
+| En curso | Espera con el timeout de CI; si vence, es «desconocido» |
+| Sin ejecución todavía | Espera unos sondeos (`MTH_CI_POLL_ATTEMPTS`); si no aparece, es «desconocido» |
 | Desconocido (cancelada, sin ejecución, forja sin respuesta) | Con `ci.required = true` rechaza; si no, integra y avisa |
 | `forge = none` | Integra y avisa de que no se comprueba |
 
@@ -56,6 +58,10 @@
 | FM-03 | La forja no responde | Con `ci.required`, no se integra | AC-06 |
 | FM-06 | La forja rechaza el push por protección | Se deshace el merge y se nombra la protección, sin pedir `sync` | AC-03 |
 | FM-07 | Conflicto en la vuelta a `development` | Rama `chore/merge-main-vX-Y-Z` | AC-11 |
+| FM-08 | El destino local tiene commits sin subir que no lleva la rama integrada | No se fusiona | AC-03 |
+| FM-09 | El mensaje del merge contiene un secreto | No se fusiona | AC-13 |
+| FM-10 | El push no responde | Se comprueba si llegó; si no, se deshace el merge | AC-03 |
+| FM-11 | El merge falla sin conflicto | Se muestra la causa de git, sin crear rama `chore/` | AC-11 |
 | FM-04 | Interrupción entre merge y limpieza | Repetir `mth integrate` completa sin un segundo merge | AC-04 |
 | FM-05 | La persona no confirma quitar la protección | No se toca; `mth` explica que el push a `development` fallará | AC-09 |
 
@@ -72,4 +78,5 @@
 - **AC-09** [SEG]: SI la persona no confirma, ENTONCES `mth update` NO DEBE quitar la protección de `development`.
 - **AC-10**: CUANDO se adopta un repo, `mth` DEBE proteger en la forja solo `main`.
 - **AC-11**: SI la vuelta a `development` tiene conflictos, ENTONCES `mth` DEBE abortar el merge y crear la rama `chore/` de vuelta, y repetir el comando DEBE completar la publicación.
+- **AC-13** [SEG]: SI `secrets.mode = "block"` y el mensaje del merge contiene un secreto, ENTONCES `mth` NO DEBE fusionar.
 - **AC-12**: CUANDO se integra, el mensaje del merge DEBE contener la verificación y el resultado de cada revisor.

@@ -1,6 +1,6 @@
 ---
 name: mth-integrate
-description: Integra la rama actual en su destino (hija en su padre, feature en development) por PR con merge commit tras los gates. Úsala con la rama terminada; nunca hagas merges, push a ramas protegidas ni gh pr merge a mano.
+description: Integra la rama actual en su destino (hija en su padre, feature en development) con un merge commit tras los gates, sin PR/MR. Úsala con la rama terminada; nunca hagas merges, push a ramas protegidas ni gh pr merge a mano.
 ---
 
 # Integración
@@ -22,7 +22,7 @@ mth integrate --title "feat(runner): ephemeral container per task" \
 ```
 
 - `--title`: cabecera Conventional Commits en inglés; será el asunto del merge commit.
-- `--summary` (o `--summary-file`): español; abre la descripción del PR. Un resumen largo se escribe en `.work/merge-request/<rama>.md` y se pasa con `--summary-file`.
+- `--summary` (o `--summary-file`): español; abre el cuerpo del merge commit. Un resumen largo se escribe en `.work/merge-request/<rama>.md` y se pasa con `--summary-file`.
 
 ## Qué hace el script (en este orden; si algo falla, no se toca el remoto)
 
@@ -33,17 +33,14 @@ mth integrate --title "feat(runner): ephemeral container per task" \
 5. Revisiones sin bloqueantes de ese contenido, o reutilizadas de otro que aportaba lo mismo.
 6. Objetivos del plan y huella de `mth ready` igual al árbol de `HEAD`.
 7. Tests (`commands.test`).
-8. Push, PR (o reutiliza el abierto), espera a la CI, merge commit con los commits y las referencias en el cuerpo, borra la rama y sincroniza el destino.
+8. Antes de integrar en `development`, la CI de su último commit: en rojo solo entra una `fix/` suelta; desconocida, no se integra con `ci.required = true`.
+9. Push de la rama, merge commit local en el destino (resumen, verificación y revisión en el mensaje), push y borrado de la rama. Sin PR/MR.
 
-Es idempotente: si falla a mitad (CI en rojo, red), corrige y vuelve a ejecutarlo.
+Es idempotente: si falla a mitad, corrige y vuelve a ejecutarlo. Si el destino avanzó, el merge local se deshace: `mth sync`, `mth ready` y repite. Si el remoto rechaza el push por protección, esa protección sobra: solo `main` va protegida.
 
-## Con `forge` = `gitlab`
+## Vuelta de `main` con conflictos
 
-Igual que con GitHub, pero con `glab` (MR y pipeline en lugar de PR y CI). Exige `glab` ≥ 1.40.0 en el `PATH` y autenticado contra el host del remoto, y que el proyecto tenga Merge method = «Merge commit» y «Pipelines must succeed»; si falta algo, falla con el motivo, sin alternativa manual. No fusiones por otra vía.
-
-## Con `forge` = `none`
-
-`mth integrate` hace los mismos gates, sube la rama y deja el título y la descripción del MR en `.work/merge-request/<rama>.md`, pero **no fusiona** (no puede comprobar la CI) ni llama a `gh`. Termina con los pasos manuales: abrir el MR, esperar a la CI, fusionar con merge commit y volver a ejecutar el mismo `mth integrate`, que detecta el merge y limpia la rama. Muéstrale esos pasos a la persona tal cual y espera: no hagas el merge por otra vía (el guard bloquea `glab mr merge`).
+`mth release` o `mth hotfix finish` crean `chore/merge-main-vX-Y-Z`: en ella, `git merge <remoto>/main`, resuelve, `mth ready`, `mth commit`, `mth integrate`, y repite el comando que publicaba.
 
 ## Hotfix
 

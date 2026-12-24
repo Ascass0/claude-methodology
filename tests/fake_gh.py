@@ -76,6 +76,18 @@ def main(argv):
         state["releases"].append(argv[2])
         save(state)
         return 0
+    if argv[0] == "api" and any("/commits/" in a for a in argv):
+        mode = os.environ.get("FAKE_GH_BRANCH_CI", "pass")
+        if mode == "down":
+            return 1
+        if any("check-runs" in a for a in argv):
+            conclusion = {"pass": "success", "fail": "failure", "cancelled": "cancelled"}.get(mode)
+            runs = [] if mode == "none" else [{"status": "completed" if conclusion else "in_progress",
+                                               "conclusion": conclusion}]
+            print(json.dumps({"check_runs": runs}))
+        else:
+            print(json.dumps({"total_count": 0, "state": "pending"}))
+        return 0
     if argv[0] == "api":
         print(json.dumps({"full_name": "o/r"}) if "GET" in argv else "{}")
         return 0

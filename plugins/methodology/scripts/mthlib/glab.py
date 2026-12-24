@@ -17,9 +17,6 @@ from .proc import run
 
 _NOT_FOUND = re.compile(r"(?<![\w.])404 Not Found|HTTP 404\b")
 
-_POLL_SECONDS = forge.env_number("MTH_CI_POLL_SECONDS", "10")
-_POLL_ATTEMPTS = int(forge.env_number("MTH_CI_POLL_ATTEMPTS", "6", int))  # polls without any pipeline before it counts as absent
-_CI_TIMEOUT = forge.env_number("MTH_CI_TIMEOUT", "3600")  # seconds a running pipeline may take
 _TIMEOUT = forge.env_number("MTH_GLAB_TIMEOUT", "120")
 MIN_VERSION = (1, 40, 0)
 _RED = {"failed", "canceled", "skipped"}
@@ -137,7 +134,7 @@ class GitLab:
         Raises:
             MthError: Failed or too slow pipeline, or none while ``required``.
         """
-        deadline, missing = time.monotonic() + _CI_TIMEOUT, 0
+        deadline, missing = time.monotonic() + forge.CI_TIMEOUT, 0
         while True:
             mr = self._json("GET", f"/merge_requests/{number}")
             if not isinstance(mr, dict):
@@ -151,16 +148,32 @@ class GitLab:
                 raise MthError(f"El pipeline del MR !{number} está en {status}.", hint=redact(str(pipeline.get("web_url") or "")) or None)
             if status is None:
                 missing += 1
-                if missing >= _POLL_ATTEMPTS:
+                if missing >= forge.POLL_ATTEMPTS:
                     break
             elif time.monotonic() >= deadline:
-                raise MthError(f"El pipeline del MR !{number} sigue en {status} tras {_CI_TIMEOUT:.0f} s.",
+                raise MthError(f"El pipeline del MR !{number} sigue en {status} tras {forge.CI_TIMEOUT:.0f} s.",
                                hint="Repite `mth` cuando acabe o sube MTH_CI_TIMEOUT.")
-            time.sleep(_POLL_SECONDS)
+            time.sleep(forge.POLL_SECONDS)
         if required:
             raise MthError(f"El MR !{number} no tiene pipeline y ci.required = true.",
                            hint="Configura CI en el proyecto o pon ci.required = false de forma explícita.")
         warn(f"El MR !{number} no tiene pipeline; se continúa porque ci.required = false.")
+
+    def ci_state(self, sha: str) -> str:
+        """``green``, ``red``, ``pending``, ``none`` or ``unknown`` from the latest pipeline of ``sha``.
+
+        Raises:
+            MthError: GitLab cannot be asked, or its answer cannot be read.
+        """
+        found = self._json("GET", f"/pipelines?sha={sha}&order_by=id&sort=desc&per_page=1")
+        if not isinstance(found, list) or (found and not isinstance(found[0], dict)):
+            raise _unexpected(found)
+        if not found:
+            return "none"
+        status = found[0].get("status")
+        if status in ("success", "failed"):
+            return "green" if status == "success" else "red"
+        return "unknown" if status in ("canceled", "skipped", "manual") else "pending"
 
     def _pin(self, number: int, sha: str | None) -> None:
         """Remember the commit whose pipeline passed; without it the merge could not be bound to it.

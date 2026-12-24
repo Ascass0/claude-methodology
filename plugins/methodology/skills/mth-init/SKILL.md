@@ -20,7 +20,7 @@ Si el repo ya tiene `.claude/methodology.toml` y la persona quiere cambiar cómo
 
 Un mensaje breve antes de la primera pregunta:
 
-> **claude-methodology** hace que Claude desarrolle de forma autónoma a partir de specs: cada cambio parte de una spec con criterios de aceptación, cada decisión estructural queda en un ADR, cada criterio tiene un test, y git se usa sin reescribir historia (ramas por tarea, commits convencionales, integración por PR). He analizado tu repo: {perfil y señales en una línea}. He resuelto yo {d} cosas a partir del repo y te haré {k} preguntas, solo sobre los puntos en los que tu forma de trabajar y la metodología difieren. Antes de escribir nada verás el plan completo, y nada se aplica hasta que revises el PR de adopción.
+> **claude-methodology** hace que Claude desarrolle de forma autónoma a partir de specs: cada cambio parte de una spec con criterios de aceptación, cada decisión estructural queda en un ADR, cada criterio tiene un test, y git se usa sin reescribir historia (ramas por tarea, commits convencionales, PR solo hacia `main`). He analizado tu repo: {perfil y señales en una línea}. He resuelto yo {d} cosas a partir del repo y te haré {k} preguntas, solo sobre los puntos en los que tu forma de trabajar y la metodología difieren. Antes de escribir nada verás el plan completo, y nada se aplica hasta que revises el PR de adopción.
 
 En un repo nuevo, sustituye la segunda mitad por: «El repo está vacío, así que solo necesito {k} preferencias.» `{k}` es el número de preguntas `decision`; `{d}`, el de las demás.
 

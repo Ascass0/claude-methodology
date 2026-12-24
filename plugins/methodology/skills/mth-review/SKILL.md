@@ -66,4 +66,4 @@ mth review status
 
 `mth` calcula los bloqueantes del informe. Si falta, está vacío o no se puede leer, o la cuenta no coincide con la que declara el revisor, registra la revisión como fallida y la integración sigue bloqueada.
 
-`mth ready` y `mth integrate` exigen un registro con 0 bloqueantes de cada revisor para ese contenido, o para otro que aportaba exactamente lo mismo, y los resúmenes van al PR. Una hija pasa los revisores de su diff; la padre, solo `verificador` y `revisor-seguridad` sobre el conjunto; `chore/`, ninguno. Después: `mth ready` y commits.
+`mth ready` y `mth integrate` exigen un registro con 0 bloqueantes de cada revisor para ese contenido, o para otro que aportaba exactamente lo mismo, y los resúmenes van al merge commit. Una hija pasa los revisores de su diff; la padre, solo `verificador` y `revisor-seguridad` sobre el conjunto; `chore/`, ninguno. Después: `mth ready` y commits.

@@ -343,14 +343,21 @@ class EndToEndTests(unittest.TestCase):
         self.assertIn("No aplican a estos cambios: revisor-docs", status)  # docs/ untouched
         self.mth("review", "record", "verificador", "--report", self.report(), "--summary", "AC-01 verificado.")
         self.mth("review", "record", "revisor-x", "--report", self.report(), "--summary", "Sin hallazgos.")
-        out = self.mth("integrate", "--title", "feat(runner): ephemeral runner", "--summary", "S.",
-                       ok=False, checks="fail")
+        self.env["FAKE_GH_BRANCH_CI"] = "fail"
+        out = self.mth("integrate", "--title", "feat(runner): ephemeral runner", "--summary", "S.", ok=False)
         self.assertIn("CI", out)
+        del self.env["FAKE_GH_BRANCH_CI"]
         self.mth("integrate", "--title", "feat(runner): ephemeral runner", "--summary", "S.")
         self.assertEqual(self.git("branch", "--show-current"), "development")
         log = self.git("log", "-1", "--format=%B", "origin/development")
-        self.assertIn("feat(runner): ephemeral runner (#", log)
+        self.assertEqual(log.splitlines()[0], "feat(runner): ephemeral runner")
         self.assertIn("Refs: SPEC-0001", log)
+        # verifies: SPEC-0039/AC-02
+        # verifies: SPEC-0039/AC-12
+        self.assertEqual(log.splitlines()[2], "Merge feat/runner into development.")
+        for expected in ("AC-01 verificado.", "Sin hallazgos.", "revisor-x", "Tests: `true`"):
+            self.assertIn(expected, log)
+        self.assertTrue(log.rstrip().split("\n\n")[-1].startswith("Refs: SPEC-0001"))
         self.assertEqual(self.git("ls-remote", "--heads", "origin", "feat/runner"), "")
 
         # Release: red CI stops it; a second run resumes without creating another version.
@@ -364,6 +371,9 @@ class EndToEndTests(unittest.TestCase):
         self.assertIn("Runner efímero por tarea. (SPEC-0001)", changelog_text)
         self.assertEqual(self.git("ls-tree", "--name-only", "origin/development", "changes/"), "changes/.gitkeep")
         self.git("merge-base", "--is-ancestor", "v0.1.0", "origin/development")  # main ⊆ development
+        # verifies: SPEC-0039/AC-07
+        requests = json.loads((self.tmp / "gh.json").read_text())["prs"]
+        self.assertEqual({p["base"] for p in requests}, {"main"})  # only main is reached through a pull request
 
         # Hotfix.
         self.mth("branch", "hotfix", "leak", "--spec", "SPEC-0001")
@@ -378,6 +388,8 @@ class EndToEndTests(unittest.TestCase):
         self.mth("hotfix", "finish")
         self.git("fetch", "-q", "--tags")
         self.assertIn("v0.1.1", self.git("tag", "--list"))
+        requests = json.loads((self.tmp / "gh.json").read_text())["prs"]
+        self.assertEqual({p["base"] for p in requests}, {"main"})  # the hotfix too comes back without one
         self.git("merge-base", "--is-ancestor", "v0.1.1", "origin/development")
         self.assertIn("✓ Trazabilidad OK", self.mth("trace"))
         trace_log = (self.work / ".git/mth/trace.jsonl").read_text().splitlines()

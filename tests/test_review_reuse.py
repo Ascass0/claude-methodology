@@ -316,7 +316,7 @@ class ReviewReuseEndToEnd(unittest.TestCase):
 
     def test_the_pr_body_marks_a_reused_review(self):
         # verifies: SPEC-0036/AC-06
-        body = flow._pr_body("Resumen.", [], None, "ok", {"verificador": {**entry(), "reused_from": "abcdef1234"}})
+        body = flow._integration_report("Resumen.", [], None, "ok", {"verificador": {**entry(), "reused_from": "abcdef1234"}})
         self.assertIn("| s (reutilizada de abcdef12) |", body)
 
 

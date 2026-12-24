@@ -31,15 +31,15 @@ Cuándo: `mth release --plan` dice `publicar`.
    - Tests y `mth trace` sobre `development`; si hay `release.version_files`, comprueba que cada fichero existe y que su patrón aparece exactamente una vez (si no, falla sin modificar nada).
    - Crea `release/vX.Y.Z`, incorpora los fragmentos al `CHANGELOG.md`, los borra y actualiza la versión en los `release.version_files` (commit `chore(release)`).
    - PR a `main` → CI → merge commit → etiqueta anotada `vX.Y.Z` → release de GitHub.
-   - PR de vuelta a `development` → merge → borra la rama de release.
+   - Vuelta a `development` con merge local y push, sin PR → borra la rama de release. Con conflictos, crea `chore/merge-main-vX-Y-Z` (skill `mth-integrate`).
 
 ## Con `forge` = `gitlab`
 
-El mismo flujo con `glab`: MR a `main`, pipeline, merge commit, etiqueta, release de GitLab (con `release.github_release`) y MR de vuelta a `development`; `mth hotfix finish` también. Exige `glab` ≥ 1.40.0 autenticado contra el host del remoto y el proyecto con Merge method = «Merge commit» y «Pipelines must succeed»; si no, falla con el motivo.
+El mismo flujo con `glab`: MR a `main`, pipeline, merge commit, etiqueta, release de GitLab (con `release.github_release`) y vuelta a `development` sin MR; `mth hotfix finish` también. Exige `glab` ≥ 1.40.0 autenticado contra el host del remoto y el proyecto con Merge method = «Merge commit» y «Pipelines must succeed»; si no, falla con el motivo.
 
 ## Con `forge` = `none`
 
-`mth release` hace los gates, calcula la versión, genera el `CHANGELOG.md`, prepara y sube `release/vX.Y.Z` y escribe las notas en `.work/merge-request/`, pero no llama a `gh` ni fusiona. Termina con los pasos manuales (MR a `main` y merge, etiqueta, release en la forja y MR de vuelta a `development`), marcados como hechos o pendientes según git. Muéstraselos a la persona tal cual; cuando los haya hecho, vuelve a ejecutar `mth release`: retoma, marca lo hecho y limpia la rama. `mth hotfix finish` no está soportado sin forja: falla antes de tocar nada.
+`mth release` hace los gates, calcula la versión, genera el `CHANGELOG.md`, prepara y sube `release/vX.Y.Z` y escribe las notas en `.work/merge-request/`, pero no llama a `gh` ni fusiona. Termina con los pasos manuales (MR a `main` y merge, etiqueta y release en la forja; la vuelta a `development` la hace `mth` sin MR), marcados como hechos o pendientes según git. Muéstraselos a la persona tal cual; cuando los haya hecho, vuelve a ejecutar `mth release`: retoma, marca lo hecho y limpia la rama. `mth hotfix finish` no está soportado sin forja: falla antes de tocar nada.
 
 ## Hotfix
 

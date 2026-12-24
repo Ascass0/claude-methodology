@@ -96,7 +96,7 @@ Se traza el flujo normal y el de errores.
 - **Errores trazables:** todo error registrado incluye categoría, causa encadenada e ID de correlación. [criterio]
 - **Secretos nunca** en logs, trazas, mensajes de error, artefactos ni commits: se redactan. [criterio]
 - Si el proyecto lo admite, DEBERÍA usarse OpenTelemetry en lugar de un formato propio. [criterio]
-- **Trazabilidad del trabajo:** spec → ADR → código → test → commit → PR → versión; cada eslabón referencia al anterior por ID. [script: `mth trace`, trailer `Refs:`, cuerpo del PR, changelog]
+- **Trazabilidad del trabajo:** spec → ADR → código → test → commit → merge → versión; cada eslabón referencia al anterior por ID. [script: `mth trace`, trailer `Refs:`, cuerpo del PR, changelog]
 
 ## 5. Código
 <!-- fases: implementar -->
@@ -172,7 +172,7 @@ Además:
 ### Ramas
 
 - `main` solo recibe versiones (desde `release/vX.Y.Z`, creada por `mth release`) y hotfixes. [GitHub + script; criterio si el remoto no aplica la protección]
-- `development` integra features terminadas, probadas y revisadas. [GitHub + script; criterio si el remoto no aplica la protección]
+- `development` integra features terminadas, probadas y revisadas. [hook + script]
 - Las ramas de trabajo parten de `development`: `feat/` (funcionalidad, exige spec), `fix/` (bug), `chore/` (mantenimiento, docs, CI). [script]
 - Una feature DEBE desarrollarse en hijas (`feat/x--docs-y`), cada una con plan de rama; la primera, de documentación. [script]
 - Las hijas se integran en su padre antes de que entre en `development`. [script]
@@ -182,7 +182,7 @@ Además:
 
 ### Merges
 
-- Todo merge DEBE hacerse por PR y como **merge commit** (`--no-ff`); NO DEBE usarse squash ni rebase. [GitHub + hook + script]
+- Hacia `main`, por PR; el resto, con `mth`. Siempre **merge commit** (`--no-ff`); NO DEBE usarse squash ni rebase. [GitHub + hook + script]
 - Al integrar se borra la rama; su historia queda en el merge commit. [script]
 - NO DEBE reescribirse historia compartida: sin rebase, force-push ni borrar etiquetas. Para traer cambios del destino, merge (`mth sync`). [hook + GitHub]
 - El merge commit DEBE resumir lo que integra, listar sus commits y reunir sus referencias. [script]
@@ -209,7 +209,7 @@ Además:
 - SemVer (`vX.Y.Z`) con etiquetas anotadas sobre el merge commit de `main`. [script]
 - Cada rama de primer nivel aporta un **fragmento** `changes/<tipo>-<slug>.md` con su `bump` y sus referencias; las ramas paralelas nunca entran en conflicto. [script]
 - Al publicar, los fragmentos pasan al `CHANGELOG.md` (Keep a Changelog) y se borran; la versión sale del mayor `bump`. [script]
-- La descripción del PR contiene resumen, referencias, fragmento y resultado de la revisión. [script]
+- El merge commit (y el PR a `main`) lleva resumen, referencias, fragmento y revisión. [script]
 
 ## 10. Revisión
 <!-- fases: revisar -->
@@ -225,7 +225,7 @@ Además:
 
 - Se trabaja de forma autónoma: crear ramas, commits, integrar, publicar y lanzar skills NO requiere permiso. Es `autonomy.level = full` (por defecto).
 - Un repo elige `until-pr` (integrar y publicar piden confirmación) o `supervised` (además, cada rama nueva, commit y push). Una confirmación rechazada NO DEBE sortearse por otra vía. [hook: el guard la pide; criterio: no sortearla]
-- La autonomía se apoya en gates deterministas: no se integra con tests en rojo, trazabilidad rota, revisiones pendientes ni CI en rojo. [script]
+- La autonomía se apoya en gates deterministas: no se integra con tests en rojo, trazabilidad rota, revisiones pendientes ni CI en rojo (salvo la `fix/` que arregla `development`). [script]
 - Con un plan acordado NO DEBE preguntarse si se continúa. [hook]
 - Se DEBE detener el trabajo y avisar solo si:
   1. dos specs o principios se contradicen y la precedencia no lo resuelve;
