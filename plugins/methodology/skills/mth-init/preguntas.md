@@ -37,7 +37,7 @@ Antes de preguntar, lee {CLAUDE.md / AGENTS.md}. Si nada contradice las reglas b
 
 Siempre es `deducida` (del host del remoto): no se pregunta. Esta sección sirve para corregirla (por ejemplo, un GitHub Enterprise con otro dominio, o un GitLab autoalojado cuyo host no es `gitlab.com` ni empieza por `gitlab.`, que se detectan como `none`) y para `mth-reconfigure`.
 
-**Pregunta:** La metodología integra y publica con PR en GitHub. Con GitLab usa `glab`. Sin forja, `mth integrate` y `mth release` hacen solo la parte local (gates, changelog, rama de release) y terminan con la lista de pasos manuales, porque `mth` no puede comprobar la CI y nunca fusiona sin hacerlo. Tu remoto está en {host}. ¿Qué forja es?
+**Pregunta:** La metodología integra en local y publica en `main` con PR en GitHub. Con GitLab usa `glab`. Sin forja, `mth integrate` fusiona avisando de que no comprueba la CI y `mth release` termina con la lista de pasos manuales hacia `main`. Tu remoto está en {host}. ¿Qué forja es?
 
 - **{La detectada} (Recomendado)**: la que deduce el inventario. Respuesta: `{"option": "github"}`, `{"option": "gitlab"}` o `{"option": "none"}`
 - **GitHub**: `mth` usa `gh` para PR, merges y releases. Respuesta: `{"option": "github"}`
