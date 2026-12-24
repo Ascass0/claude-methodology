@@ -8,6 +8,8 @@ Metodología de desarrollo autónomo dirigido por specs para Claude Code, distri
 
 El criterio (diseño, calidad, documentación) queda en los principios y en los agentes revisores de cada repositorio.
 
+> Flujo de ramas, planes y commits aprobado y pendiente de implementar: [docs/flujo-de-trabajo.md](docs/flujo-de-trabajo.md).
+
 ## Contenido
 
 ```
