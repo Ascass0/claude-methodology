@@ -510,6 +510,8 @@ class CommandTests(test_mth.EndToEndTests):
 
     def test_only_a_single_fix_enters_a_red_development(self):
         # verifies: SPEC-0039/AC-05
+        # verifies: SPEC-0039/AC-02
+        # verifies: SPEC-0039/AC-12
         self.adopt('["verificador"]')
         self.env["FAKE_GH_BRANCH_CI"] = "fail"
         self.chore()
@@ -519,6 +521,11 @@ class CommandTests(test_mth.EndToEndTests):
         self.mth("review", "record", "verificador", "--report", self.report(), "--summary", "Sin hallazgos.")
         self.mth("integrate", "--title", "fix: close leak", "--summary", "Arreglo.")
         self.assertEqual(self.git("ls-tree", "--name-only", "origin/development", "leak.txt"), "leak.txt")
+        message = self.git("log", "-1", "--format=%B", "origin/development").splitlines()
+        self.assertEqual(message[0], "fix: close leak")  # the same format as before, without a PR number
+        self.assertEqual(message[2], "Merge fix/leak into development.")
+        for expected in ("- Tests: `true` en verde", "| verificador | 0 | Sin hallazgos. |"):
+            self.assertIn(expected, message)
 
     def test_repeating_the_release_completes_it_after_a_conflicting_way_back(self):
         # verifies: SPEC-0039/AC-11

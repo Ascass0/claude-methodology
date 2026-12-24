@@ -250,6 +250,8 @@ def _apply(repo: update.Repo, automatic: list[update.Gap], config_text: str) -> 
     if "hook" in ids:
         setup.install_hook(git, cfg["hooks"]["commit_msg"])
         setup.sync_secrets_hook(git, cfg)
+    if "autocompactado" in ids:
+        setup.set_autocompact(root)
     if "secretos-workflow" in ids:
         setup.sync_secrets_workflow(root, cfg)
 

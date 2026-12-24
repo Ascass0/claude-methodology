@@ -191,7 +191,7 @@ def build_repo(root: Path) -> Git:
          "-c", "commit.gpgsign=false", "-c", "core.hooksPath=" + os.devnull, "commit", "-q", "--allow-empty", "-m", "chore: init")
     shim = (catalog.CATALOG_DIR / "_shared" / "mth-agent-guard.sh").read_text(encoding="utf-8")
     atomic_write(root / agents.SHIM, shim, 0o755)
-    atomic_write(root / agents.SETTINGS, agents._settings_text(agents.with_hook({})))
+    atomic_write(root / agents.SETTINGS, agents.settings_text(agents.with_hook({})))
     atomic_write(root / agent_guard.AGENTS_DIR / f"{CANARY}.md", _CANARY_MD)
     atomic_write(root / agent_guard.GUARDS_DIR / f"{CANARY}.guard.toml", _CANARY_GUARD)
     git = _ScratchGit(root)

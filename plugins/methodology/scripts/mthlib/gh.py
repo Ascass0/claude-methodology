@@ -7,6 +7,7 @@ import re
 import tempfile
 import time
 from pathlib import Path
+from urllib.parse import quote
 
 from . import forge
 from .errors import MthError
@@ -17,6 +18,8 @@ from .proc import run
 _NO_CHECKS = "no checks reported"
 
 _API_TIMEOUT = 60  # seconds for one question to the API
+
+RULESET = "claude-methodology"  # the branch ruleset mth creates and recognises as its own
 
 
 class GitHub:
@@ -30,8 +33,8 @@ class GitHub:
         self.root = root
         self.repo = repo  # explicit target: never let gh guess between origin and upstream
 
-    def _gh(self, *args: str, check: bool = True):
-        return run(["gh", *args], cwd=self.root, check=check)
+    def _gh(self, *args: str, check: bool = True, timeout: float | None = None):
+        return run(["gh", *args], cwd=self.root, check=check, timeout=timeout)
 
     def _gh_repo(self, *args: str, check: bool = True):
         """gh call scoped to the integration repository (appends --repo)."""
@@ -39,7 +42,7 @@ class GitHub:
 
     def ensure_ready(self) -> None:
         """Raises MthError when gh is missing or not authenticated."""
-        if self._gh("auth", "status", check=False).returncode != 0:
+        if self._gh("auth", "status", check=False, timeout=_API_TIMEOUT).returncode != 0:
             raise MthError("gh no está autenticado.", hint="Ejecuta `gh auth login`.")
 
     def find_pr(self, head: str, base: str, state: str = "open") -> dict | None:
@@ -124,6 +127,68 @@ class GitHub:
         if not runs and legacy is None:
             return "none"
         return "green" if results <= {"success", "neutral", "skipped"} else "unknown"
+
+    def _read(self, path: str):
+        """JSON answer of a ``GET``.
+
+        Raises:
+            MthError: The request fails or its answer is not JSON; the hint carries the cause.
+        """
+        proc = self.api("GET", path, check=False, timeout=_API_TIMEOUT)
+        cause = (proc.stderr or proc.stdout or "").strip()[-300:]
+        if proc.returncode != 0:
+            raise MthError(f"gh api no pudo leer {path}.", hint=cause)
+        try:
+            return json.loads(proc.stdout)
+        except ValueError as exc:
+            raise MthError(f"gh api no devolvió JSON al leer {path}.", hint=cause) from exc
+
+    def ruleset(self, full: str) -> tuple[int | None, dict]:
+        """Id and detail of the ruleset ``mth`` created in ``full``; ``(None, {})`` when there is none.
+
+        Raises:
+            MthError: GitHub did not answer: what is protected is unknown, so nothing may be rewritten.
+        """
+        listed = self._read(f"repos/{full}/rulesets")
+        if not isinstance(listed, list):
+            raise MthError("No se han podido leer los rulesets del repositorio.")
+        found = next((r for r in listed if isinstance(r, dict) and r.get("name") == RULESET), None)
+        if not found:
+            return None, {}
+        detail = self._read(f"repos/{full}/rulesets/{found['id']}")
+        conditions = detail.get("conditions") if isinstance(detail, dict) else None
+        if not isinstance(((conditions or {}).get("ref_name") or {}).get("include"), list):
+            raise MthError("No se ha podido leer el ruleset de claude-methodology.")
+        return found["id"], detail
+
+    def protection(self, branch: str) -> str | None:
+        """Who makes ``branch`` require a pull request: ``"mth"`` (our ruleset), ``"other"`` or ``None``.
+
+        Raises:
+            MthError: GitHub cannot be asked for the rules of the branch.
+        """
+        name = quote(branch, safe="/")
+        rules = self._read(f"repos/{{owner}}/{{repo}}/rules/branches/{name}")
+        ids = {r.get("ruleset_id") for r in rules if isinstance(r, dict) and r.get("type") == "pull_request"} \
+            if isinstance(rules, list) else set()
+        try:
+            classic = self._read(f"repos/{{owner}}/{{repo}}/branches/{name}/protection")
+        except MthError as exc:  # GitHub answers 404 for a branch without classic protection
+            if "HTTP 404" not in (exc.hint or ""):
+                if not ids:
+                    raise
+                warn(f"No se ha podido leer la protección clásica de {branch}: {exc.hint}", stderr=True)
+            classic = None
+        if isinstance(classic, dict) and classic.get("required_pull_request_reviews"):
+            return "other"
+        if not ids:
+            return None
+        try:
+            ours = self.ruleset(self._read("repos/{owner}/{repo}")["full_name"])[0]
+        except (MthError, KeyError, TypeError) as exc:  # protected for sure, by whom unknown
+            warn(f"No se sabe quién protege {branch}: {exc}", stderr=True)
+            return "other"
+        return "mth" if ids == {ours} else "other"
 
     def merge(self, number: int, subject: str, body: str) -> None:
         """Merge with a merge commit (history of the branch is preserved)."""

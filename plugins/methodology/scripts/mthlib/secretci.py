@@ -35,24 +35,28 @@ def check_baseline(baseline: str) -> None:
                        hint="Usa solo letras, cifras, '.', '_', '-' y '/', sin empezar por '-' ni usar '..'.")
 
 
-def render(baseline: str, kind: str = forge.GITHUB) -> str:
-    """The workflow text of forge ``kind`` for ``baseline``.
+def render(baseline: str, kind: str = forge.GITHUB, development: str = "development") -> str:
+    """The workflow text of forge ``kind`` for ``baseline``, run on ``main`` and on ``development``.
 
     Raises:
-        MthError: ``baseline`` is unsafe (see :func:`check_baseline`).
+        MthError: ``baseline`` or ``development`` is unsafe to put inside the workflow.
     """
     check_baseline(baseline)
-    return TEMPLATES[kind].read_text(encoding="utf-8").replace(PLACEHOLDER, baseline)
+    if not SAFE_BASELINE.fullmatch(development):
+        raise MthError(f"'branches.development' = {development!r} tiene caracteres que no se admiten en el workflow.",
+                       hint="Usa solo letras, cifras, '.', '_', '-' y '/'.")
+    text = TEMPLATES[kind].read_text(encoding="utf-8")
+    return text.replace("@DEVELOPMENT@", development).replace(PLACEHOLDER, baseline)
 
 
-def state(root: Path, baseline: str, kind: str = forge.GITHUB) -> str:
+def state(root: Path, baseline: str, kind: str = forge.GITHUB, development: str = "development") -> str:
     """``current``, ``stale`` (ours, outdated), ``foreign`` (no mark), ``absent`` or ``invalid`` (unreadable or unsafe baseline)."""
     path = root / WORKFLOWS[kind]
     if not path.is_file():
         return "absent"
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
-        wanted = render(baseline, kind)
+        wanted = render(baseline, kind, development)
     except (OSError, MthError):
         return "invalid"  # unreadable file or unsafe baseline: report it, never stop the diagnosis
     if not text.startswith(MARK):
@@ -60,15 +64,15 @@ def state(root: Path, baseline: str, kind: str = forge.GITHUB) -> str:
     return "current" if text == wanted else "stale"
 
 
-def install(root: Path, baseline: str, kind: str = forge.GITHUB) -> str:
+def install(root: Path, baseline: str, kind: str = forge.GITHUB, development: str = "development") -> str:
     """Write the workflow unless the file is foreign. Returns the previous state (``foreign`` and ``invalid`` = left alone).
 
     Raises:
         MthError: ``baseline`` is unsafe (nothing is written).
     """
-    previous = state(root, baseline, kind)
+    previous = state(root, baseline, kind, development)
     if previous in ("absent", "stale"):
-        atomic_write(root / WORKFLOWS[kind], render(baseline, kind))
+        atomic_write(root / WORKFLOWS[kind], render(baseline, kind, development))
     return previous
 
 

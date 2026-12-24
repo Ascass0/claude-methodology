@@ -64,6 +64,7 @@ class UpdateTestCase(unittest.TestCase):
         repo = self.repo()
         setup.upsert_claude_md(self.root, repo.cfg["paths"], repo.cfg.vocab)
         setup.install_hook(repo.git, repo.cfg["hooks"]["commit_msg"])
+        setup.set_autocompact(self.root)
         with contextlib.redirect_stdout(io.StringIO()):
             agents.Manager(repo.cfg).add([], "base", False)
         return self.repo()
