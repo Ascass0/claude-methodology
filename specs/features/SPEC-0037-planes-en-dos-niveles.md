@@ -1,10 +1,11 @@
 # SPEC-0037 · Planes en dos niveles
 
-- Estado: aprobada
+- Estado: implementada
 - Fecha: 2026-12-24
 - Formato: compacto
 - ADRs: [ADR-0038](../adr/process/ADR-0038-planes-en-dos-niveles.md)
 - Sustituye a: —
+- Modificada por: [SPEC-0040](SPEC-0040-objetivos-medibles-y-ejecucion-continua-del-plan.md) (objetivos en los planes)
 - Seguridad: entrada externa
 
 ## Contexto

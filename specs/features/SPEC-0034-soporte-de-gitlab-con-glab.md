@@ -50,7 +50,7 @@
 
 ### CI de secretos
 
-- Con `forge = gitlab`, `secrets.ci = "on"` y `ci.required = true`, `mth` escribe `.gitlab/ci/secrets.yml` desde `templates/workflows/secrets.gitlab-ci.yml`: marca en la primera línea, `gitleaks` con versión y suma fijadas, `timeout: 15 minutes`, pipelines de MR y pushes a `main` y `development`, y el baseline como en GitHub.
+- Con `forge = gitlab`, `secrets.ci = "on"` y `ci.required = true`, `mth` escribe `.gitlab/ci/secrets.yml` desde `templates/workflows/secrets.gitlab-ci.yml`: marca en la primera línea, `gitleaks` con versión y suma fijadas, `timeout: 15 minutes`, pipelines de MR y pushes a `main` y a la rama de integración configurada, y el baseline como en GitHub.
 - Un fichero sin la marca es ajeno y no se sobrescribe. `mth` nunca crea ni modifica el `.gitlab-ci.yml`; `mth init`, `mth update` y `mth doctor` avisan si no incluye `.gitlab/ci/secrets.yml`.
 - `mth update`: la brecha `secretos-ci` también aplica con `gitlab`; `secretos-workflow` mantiene al día `.gitlab/ci/secrets.yml`.
 
