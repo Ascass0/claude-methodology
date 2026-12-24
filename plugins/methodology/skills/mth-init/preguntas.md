@@ -63,8 +63,8 @@ Si la persona no quiere adoptar, no es una respuesta: ejecuta `mth init --declin
 
 **Pregunta:** La metodología separa `main` (solo versiones publicadas) de `development` (lo integrado y aún no publicado): las ramas de trabajo salen de `development` y una versión pasa de `development` a `main`, así que `main` siempre es una versión. En tu remoto {hay `develop` / solo hay `main`}. ¿Qué rama hace de `development`?
 
-- **Usar `{develop}` (Recomendado si existe)**: tu rama de integración hace de `development`; el CI y las protecciones siguen igual. Vista previa: `feat/x → {develop} → main (v1.4.0)`. Respuesta: `{"option": "usar", "branch": "{develop}"}`
-- **Crear `development`**: rama nueva desde `main`; habrá que ajustar CI y protecciones a ese nombre. Vista previa: `feat/x → development → main`. Respuesta: `{"option": "crear"}`
+- **Usar `{develop}` (Recomendado si existe)**: tu rama de integración hace de `development`; la CI sigue igual y solo `main` queda protegida. Vista previa: `feat/x → {develop} → main (v1.4.0)`. Respuesta: `{"option": "usar", "branch": "{develop}"}`
+- **Crear `development`**: rama nueva desde `main`; habrá que ajustar la CI a ese nombre. Vista previa: `feat/x → development → main`. Respuesta: `{"option": "crear"}`
 
 ## `commits`
 
