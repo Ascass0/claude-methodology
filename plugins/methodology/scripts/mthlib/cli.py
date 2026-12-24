@@ -182,13 +182,42 @@ def _plan_tasks(ctx: Ctx, spec_id: str) -> tuple[str, list[plan.Task]]:
     vocab = ctx.cfg.vocab
     if not plan.has_plan(text, vocab):
         raise MthError(f"{spec_id} no tiene sección '## {vocab.plan_section}'.",
-                       hint="Añade el plan a la spec (skill mth-spec) antes de delegar.")
+                       hint="El reparto va en el plan de la rama: `mth plan check PLAN-NNNN` (skill mth-develop).")
     tasks, problems = plan.check(text, ctx.cfg["models"]["ladder"], vocab)
     for p in problems:
         print(f"✗ {rel}:{p.line}: {p.message}")
     if problems:
         raise MthError(f"{len(problems)} errores en el plan de {spec_id}.")
     return rel, tasks
+
+
+def _branch_tasks(ctx: Ctx, ident: str | None) -> tuple[str, str, list[plan.Task]]:
+    """The tasks of the branch plan of the current branch (SPEC-0037).
+
+    Returns:
+        The key its waves are recorded under, its ``PLAN-NNNN`` and the tasks.
+
+    Raises:
+        MthError: The branch has no branch plan, ``ident`` is another plan, or the tasks are not usable.
+    """
+    from . import branches, plangates, planflow
+    branch = ctx.git.current_branch()
+    info = branches.parse(branch, ctx.cfg)
+    with plangates.traced(ctx, branch, "plan"):
+        found = plangates.branch_plan(ctx, info, branch) if info else None
+        if found is None:
+            raise MthError(f"La rama {branch} no tiene un plan de rama en curso con tareas.",
+                           hint="Con una spec antigua: `mth plan check SPEC-NNNN`.")
+        path, text = found
+        key, own = planflow.wave_key(path, info.is_child)
+        if ident and ident != own:
+            raise MthError(f"{ident} no es el plan de la rama {branch} ({own}).")
+        tasks, problems = planflow.branch_tasks(text, ctx.cfg["models"]["ladder"])
+        for p in problems:
+            print(f"✗ {path.relative_to(ctx.root)}:{p.line}: {p.message}")
+        if problems:
+            raise MthError(f"{len(problems)} errores en las tareas de {path.name}.")
+    return key, own, tasks
 
 
 def _model_overrides(values: list[str] | None, wave_tasks: set[str], ladder: list[str]) -> dict[str, str]:
@@ -314,26 +343,28 @@ def _cmd_plan(args: argparse.Namespace) -> int:
     models = ctx.cfg["models"]
     if args.action == "stats":
         if args.target:
-            raise MthError("plan stats no admite una spec posicional.", hint="Usa --spec SPEC-NNNN.")
+            raise MthError("plan stats no admite una spec posicional.", hint="Usa --spec PLAN-NNNN (o SPEC-NNNN).")
         return _cmd_plan_stats(ctx, args.only_spec)
-    if not args.target:
-        raise MthError(f"plan {args.action} necesita el ID de la spec.")
-    _, tasks = _plan_tasks(ctx, args.target)
+    if args.target and not args.target.startswith("PLAN-"):  # specs of before the two levels (SPEC-0001)
+        key = shown = args.target
+        _, tasks = _plan_tasks(ctx, key)
+    else:
+        key, shown, tasks = _branch_tasks(ctx, args.target)
     if args.action == "check":
         by_wave = plan.waves(tasks)
-        say(f"✓ Plan de {args.target} válido: {len(tasks)} tareas en {len(by_wave)} oleadas")
+        say(f"✓ Plan de {key} válido: {len(tasks)} tareas en {len(by_wave)} oleadas")
         for wave, items in by_wave.items():
             print(f"  Oleada {wave}: " + ", ".join(f"{t.id} ({t.effective_model(models['task'])})" for t in items))
         return 0
     if args.action == "model":
         task = next((t for t in tasks if t.id == args.task), None)
         if task is None:
-            raise MthError(f"{args.task or '(sin tarea)'} no es una tarea del plan de {args.target}.")
+            raise MthError(f"{args.task or '(sin tarea)'} no es una tarea del plan de {key}.")
         model = task.effective_model(models["task"])
         print(plan.next_model(models["ladder"], model) if args.retry else model)
         return 0
     if args.action == "begin":
-        return _plan_begin(ctx, args, tasks)
+        return _plan_begin(ctx, args, tasks, key, shown)
     if args.wave is None or not args.manifest:
         raise MthError("plan verify necesita --wave y al menos un --manifest.")
     in_wave = {t.id: t for t in tasks if t.wave == args.wave}
@@ -345,10 +376,10 @@ def _cmd_plan(args: argparse.Namespace) -> int:
         if m is not None:
             manifests.append(m)
     differing = ctx.git.worktree_changes()
-    begin_hint = f"Regenérala con `mth plan begin {args.target} --wave {args.wave}`."
-    baseline = plan.load_baseline(plan.baseline_path(flow.plans_dir(ctx), args.target, args.wave), begin_hint)
+    begin_hint = f"Regenérala con `mth plan begin {shown} --wave {args.wave}`."
+    baseline = plan.load_baseline(plan.baseline_path(flow.plans_dir(ctx), key, args.wave), begin_hint)
     if baseline is None:
-        warn(f"Sin línea base de la oleada {args.wave}: se verifica contra HEAD (`mth plan begin {args.target} --wave {args.wave}` la crea).")
+        warn(f"Sin línea base de la oleada {args.wave}: se verifica contra HEAD (`mth plan begin {shown} --wave {args.wave}` la crea).")
         changed = differing
     else:
         changed = plan.changed_since(baseline, ctx.root, differing)
@@ -356,30 +387,30 @@ def _cmd_plan(args: argparse.Namespace) -> int:
     errors += result.errors
     for task_id, (outcome, digest) in sorted(result.outcomes.items()):
         model = overrides.get(task_id) or in_wave[task_id].effective_model(models["task"])
-        ctx.tracer.event("plan.task", spec=args.target, task=task_id, wave=args.wave, model=model,
+        ctx.tracer.event("plan.task", spec=key, task=task_id, wave=args.wave, model=model,
                          result=outcome, manifest=digest)
     for w in result.warnings:
         warn(w)
     for e in errors:
         print(f"✗ {e}")
-    ctx.tracer.event("plan.verify", spec=args.target, wave=args.wave, errors=len(errors), warnings=len(result.warnings))
+    ctx.tracer.event("plan.verify", spec=key, wave=args.wave, errors=len(errors), warnings=len(result.warnings))
     if errors:
-        say(f"Oleada {args.wave} de {args.target} rechazada: {len(errors)} errores")
+        say(f"Oleada {args.wave} de {key} rechazada: {len(errors)} errores")
         return EXIT_ERROR
     suffix = f" ({len(result.warnings)} desvíos por resolver)" if result.warnings else ""
-    say(f"✓ Oleada {args.wave} de {args.target} verificada{suffix}")
+    say(f"✓ Oleada {args.wave} de {key} verificada{suffix}")
     return 0
 
 
-def _plan_begin(ctx: Ctx, args: argparse.Namespace, tasks: list[plan.Task]) -> int:
+def _plan_begin(ctx: Ctx, args: argparse.Namespace, tasks: list[plan.Task], key: str, shown: str) -> int:
     """``mth plan begin``: record what already differs from HEAD so a wave is verified without a commit before it."""
     from . import flow, plan
     if args.wave is None or not any(t.wave == args.wave for t in tasks):
-        raise MthError(f"plan begin necesita --wave con una oleada del plan de {args.target}.",
+        raise MthError(f"plan begin necesita --wave con una oleada del plan de {key}.",
                        hint=f"Oleadas: {', '.join(str(w) for w in plan.waves(tasks))}.")
-    count = plan.save_baseline(plan.baseline_path(flow.plans_dir(ctx), args.target, args.wave),
+    count = plan.save_baseline(plan.baseline_path(flow.plans_dir(ctx), key, args.wave),
                                ctx.root, ctx.git.worktree_changes())
-    say(f"✓ Línea base de la oleada {args.wave} de {args.target}: {count} ficheros ya modificados")
+    say(f"✓ Línea base de la oleada {args.wave} de {key}: {count} ficheros ya modificados")
     return 0
 
 
@@ -631,13 +662,13 @@ def _parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("plan", help="plan de trabajo: validar, empezar y verificar una oleada, modelo de una tarea, métricas")
     s.add_argument("action", choices=["check", "begin", "verify", "model", "stats", *AGREED_ACTIONS])
-    s.add_argument("target", nargs="?", help="ID de la spec (SPEC-NNNN); en new el slug del plan y en el resto su PLAN-NNNN")
+    s.add_argument("target", nargs="?", help="check|model|begin|verify: PLAN-NNNN de la rama actual (o una SPEC-NNNN antigua); en new el slug y en el resto el PLAN-NNNN")
     s.add_argument("task", nargs="?", help="ID de la tarea (plan model), rama hija (plan child) o explicación (plan pause)")
     s.add_argument("--wave", type=int, help="oleada a verificar")
     s.add_argument("--manifest", action="append", help="manifiesto JSON de una tarea (repetible)")
     s.add_argument("--model", action="append", help="modelo usado en una tarea: T-NN=<alias> (repetible)")
     s.add_argument("--retry", action="store_true", help="plan model: modelo del reintento")
-    s.add_argument("--spec", dest="only_spec", help="plan stats: solo esta spec")
+    s.add_argument("--spec", dest="only_spec", help="plan stats: solo esta SPEC-NNNN o PLAN-NNNN")
     s.add_argument("--title", help="plan new: título del plan (por defecto, el slug)")
     s.add_argument("--abandon", action="store_true", help="plan done: marca el plan como abandonado")
     s.add_argument("--reason", help="plan pause: contradiccion, fallos, irreversible, cambio-de-plan o persona")

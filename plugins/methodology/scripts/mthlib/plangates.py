@@ -90,9 +90,11 @@ def branch_plan(ctx: Ctx, info: branches.BranchInfo, branch: str) -> tuple[Path,
     Raises:
         MthError: A child of a general plan has no branch plan, or the plan of the branch cannot be checked.
     """
-    found, _ = plans.listing(plans_dir(ctx))
+    found, broken = plans.listing(plans_dir(ctx))
     plan = plans.running_for(found, info.top)
     if plan is None:
+        if broken:  # SPEC-0037/FM-04: an unreadable plan may be the one of this branch
+            raise MthError(f"Planes ilegibles: {', '.join(p.name for p in broken)}.", hint="Corrígelos antes de seguir.")
         return None
     text = plans.raw(plan.path)
     if not info.is_child:

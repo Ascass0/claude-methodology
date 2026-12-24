@@ -40,7 +40,4 @@ Interfaces and data, one rule per line. Link the ADRs.
 
 - **AC-01**: WHEN <trigger>, <system> SHALL <verifiable response>.
 
-<!-- If you delegate two or more tasks to dev-* agents, add here the level-2 section
-     "Work plan" with the format of the mth-spec skill. -->
-
 ## Notes

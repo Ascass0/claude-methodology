@@ -31,7 +31,10 @@
 - El plan general NO describe tareas ni ficheros. Sus preguntas abiertas se resuelven con la persona en formulario antes de `mth plan agree`.
 - **Plan de rama** (hija): `.work/plans/PLAN-NNNN-<slug>/NN-<tipo>-<slug>.md`. Secciones: Objetivo, Tareas, Pruebas, Commits previstos, Desviaciones. No tiene estado de aprobación.
 - **Tareas:** tabla `Tarea | Oleada | Ficheros | Criterios | Modelo | Hecho cuando`.
-- **Reparto entre agentes:** `mth plan check|begin|verify|model|stats` operan sobre las tareas del plan de rama. Una spec nueva no lleva `## Plan de trabajo`.
+- **Criterios de una tarea:** `B-NN` declarado en los Objetivos de la rama, `AC-NN`, `FM-NN` o `SPEC-NNNN/AC-NN`.
+- **Filas de tareas:** `T-NN` único, «Hecho cuando» no vacío, sin ficheros solapados en una oleada y como máximo 50.
+- **Clave de una oleada:** eventos y líneas base usan el nombre del plan de rama suelta, o `PLAN-NNNN-<plan de la hija>`.
+- **Reparto entre agentes:** `mth plan check|begin|verify|model|stats` operan sobre las tareas del plan de rama; `stats --spec PLAN-NNNN` reúne las de todas sus ramas. Una spec nueva no lleva `## Plan de trabajo`.
 - **`fix/` suelta:** plan escrito por la IA, sin `mth plan agree`.
 - **`hotfix/`:** como hasta ahora, exige plan acordado.
 - **`chore/`:** sin plan.
@@ -66,4 +69,6 @@
 - **AC-10**: CUANDO se crea la padre, `mth` DEBE dejar el árbol sin cambios, y al crear la hija de documentación DEBE crear en ella el fragmento.
 - **AC-11**: SI se pide `mth commit` en una padre, ENTONCES `mth` DEBE rechazarlo, salvo para cerrar un merge de `mth sync`.
 - **AC-12**: CUANDO se crea una `hotfix/`, `mth` DEBE exigir su plan de rama suelta acordado.
+- **AC-13**: CUANDO se ejecuta `mth plan check`, `model`, `begin` o `verify` con un `PLAN-NNNN`, `mth` DEBE operar sobre las tareas del plan de la rama actual, y DEBE rechazar el de otro plan.
+- **AC-14**: SI una fila de `Tareas` cita un objetivo que no existe, no dice cuándo está hecha o comparte ficheros con otra de su oleada, ENTONCES `mth` DEBE rechazarla.
 - **AC-09** [SEG]: SI un plan es ilegible, supera el límite de tamaño o su nombre sale de `.work/plans/`, ENTONCES `mth` DEBE rechazarlo sin ejecutar su contenido.

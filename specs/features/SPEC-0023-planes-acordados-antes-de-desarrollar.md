@@ -3,7 +3,7 @@
 - Estado: implementada
 - Fecha: 2026-11-26
 - Formato: compacto
-- Modificada por: [SPEC-0037](SPEC-0037-planes-en-dos-niveles.md) (AC-09 y AC-10: plan general, de rama y sin `agree` en `fix/`)
+- Modificada por: [SPEC-0037](SPEC-0037-planes-en-dos-niveles.md) (AC-09 y AC-10: plan general, de rama y sin `agree` en `fix/`; reparto entre agentes)
 - ADRs: [ADR-0021](../adr/process/ADR-0021-planes-acordados-antes-de-desarrollar.md)
 - Sustituye a: —
 
@@ -56,7 +56,7 @@
 
 - Validación de `agree`: secciones obligatorias presentes, `Preguntas abiertas` sin pendientes («Ninguna»), IDs de tarea únicos, `Depende de` con tareas que existen y sin ciclos, la oleada de una tarea mayor que la de sus dependencias, ficheros disjuntos dentro de una oleada (mismas reglas de solape que `mth plan check`).
 - Transiciones: `borrador` → `acordado` → `en curso` → `ejecutado`; también `acordado` → `ejecutado` (una hoja de ruta no abre rama propia); `abandonado` desde cualquier estado distinto de `ejecutado`. Cualquier otra se rechaza.
-- Las acciones `check`, `verify`, `model` y `stats` siguen siendo las del «Plan de trabajo» de una spec.
+- Las acciones `check`, `verify`, `model` y `stats` siguen siendo las del «Plan de trabajo» de una spec. *(Modificado por SPEC-0037: operan sobre las tareas del plan de rama.)*
 
 ### Gate
 

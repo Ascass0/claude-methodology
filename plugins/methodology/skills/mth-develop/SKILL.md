@@ -39,16 +39,16 @@ Si la spec no existe, escríbela en la propia rama como primer commit: contexto,
 
 Tú mantienes la spec, el plan acordado y las decisiones; el reparto parte del plan acordado y las desviaciones se anotan en su «Registro de ejecución». La implementación especializada la delegas en los agentes `dev-*` del repo (`.claude/agents/`) cuyo ámbito cubra la tarea; su `description` dice cuál. Si ninguno encaja, implementas tú.
 
-Delegar tiene un coste de coordinación: si el trabajo es pequeño, implementa tú. Si delegas dos o más tareas, el reparto va en la spec:
+Delegar tiene un coste de coordinación: si el trabajo es pequeño, implementa tú. Si delegas dos o más tareas, el reparto va en el plan de la rama:
 
-1. **Plan:** sección `## Plan de trabajo` de la spec (formato en la skill `mth-spec`). Cada tarea tiene sus ficheros permitidos y sus criterios. Las tareas de una misma oleada no comparten ficheros y no deben dejarte ninguna decisión de diseño. Lo que dependa de otra tarea va en la oleada siguiente. `mth plan check SPEC-NNNN` sin errores antes de lanzar nada; el plan se commitea con la spec.
-2. **Modelo** de cada tarea: `mth plan model SPEC-NNNN T-NN` imprime el alias (`haiku`, `sonnet`, `opus`) que pasas como `model` a la herramienta Agent. Lo fija la columna `Modelo` del plan o, si está vacía, `models.task` (`mth models` muestra la configuración).
-3. **Línea base:** `mth plan begin SPEC-NNNN --wave N` antes de lanzar la oleada. Anota lo que ya difiere de `HEAD` para que `verify` atribuya a la oleada solo lo que cambia después; así no se confirma nada entre oleadas.
+1. **Plan:** tabla `Tareas` del plan de rama, `| Tarea | Oleada | Ficheros | Criterios | Modelo | Hecho cuando |`: `T-NN`; oleada ≥ 1; rutas entre comillas invertidas; criterios `B-NN`, `AC-NN`, `FM-NN` o `SPEC-NNNN/AC-NN`; modelo de `models.ladder` o vacío; como máximo 50 tareas. Cada tarea tiene sus ficheros permitidos y sus criterios. Las tareas de una misma oleada no comparten ficheros y no deben dejarte ninguna decisión de diseño. Lo que dependa de otra tarea va en la oleada siguiente. `mth plan check PLAN-NNNN` sin errores antes de lanzar nada; el plan es local y no se commitea.
+2. **Modelo** de cada tarea: `mth plan model PLAN-NNNN T-NN` imprime el alias (`haiku`, `sonnet`, `opus`) que pasas como `model` a la herramienta Agent. Lo fija la columna `Modelo` del plan o, si está vacía, `models.task` (`mth models` muestra la configuración).
+3. **Línea base:** `mth plan begin PLAN-NNNN --wave N` antes de lanzar la oleada. Anota lo que ya difiere de `HEAD` para que `verify` atribuya a la oleada solo lo que cambia después; así no se confirma nada entre oleadas.
    **Encargo** a cada agente de la oleada, en paralelo y autocontenido (no ve esta conversación):
 
    ```
    Encargo para <dev-agente>
-   - Rama: <rama> (base <destino>). Tarea: <T-NN> de <SPEC-NNNN>
+   - Rama: <rama> (base <destino>). Tarea: <T-NN> de <PLAN-NNNN>
    - Spec: <ruta y sección>. Criterios de esta tarea: <AC-NN>
    - Modos de fallo a cubrir: <de la spec>
    - Ficheros permitidos (solo estos): <de la fila del plan>
@@ -62,8 +62,8 @@ Delegar tiene un coste de coordinación: si el trabajo es pequeño, implementa t
       "decisions": [], "deviations": [], "questions": []}
    ```
 4. **Manifiestos:** guarda la respuesta JSON de cada agente tal cual en `.work/plans/` (local, excluido de git). Nunca la edites para que pase.
-5. **Verificación de la oleada**, con sus cambios sin confirmar: `mth plan verify SPEC-NNNN --wave N --manifest <f1> --manifest <f2> … [--model T-NN=<alias> …]`. Pasa `--model` para cada tarea que no se ejecutó con su nivel planificado (por ejemplo, un reintento): así las métricas atribuyen bien cada intento. Comprueba que cada tarea terminó, cubrió sus criterios con tests en verde, no salió de sus ficheros y que no hay cambios sin dueño ni afirmaciones falsas. Revisa además el diff real (`git diff`).
-   - **No ejecutada / no completada** (agente caído, fuera de tiempo, manifiesto inválido, `blocked` o `failed`): relánzala **una sola vez**, con el modelo de `mth plan model SPEC-NNNN T-NN --retry` (un nivel más en `models.ladder`). Si vuelve a fallar, impleméntala tú o rehaz el plan (corrige la spec en un commit), y anótalo en el PR.
+5. **Verificación de la oleada**, con sus cambios sin confirmar: `mth plan verify PLAN-NNNN --wave N --manifest <f1> --manifest <f2> … [--model T-NN=<alias> …]`. Pasa `--model` para cada tarea que no se ejecutó con su nivel planificado (por ejemplo, un reintento): así las métricas atribuyen bien cada intento. Comprueba que cada tarea terminó, cubrió sus criterios con tests en verde, no salió de sus ficheros y que no hay cambios sin dueño ni afirmaciones falsas. Revisa además el diff real (`git diff`).
+   - **No ejecutada / no completada** (agente caído, fuera de tiempo, manifiesto inválido, `blocked` o `failed`): relánzala **una sola vez**, con el modelo de `mth plan model PLAN-NNNN T-NN --retry` (un nivel más en `models.ladder`). Si vuelve a fallar, impleméntala tú o rehaz la tabla `Tareas` del plan de rama, y anótalo en sus «Desviaciones».
    - **Desvíos** (⚠): resuélvelos antes de confirmar, corrigiendo la spec si procede.
 6. La oleada siguiente empieza con `mth plan begin` sobre el árbol sin confirmar. Los commits temáticos (skill `mth-commit`) se hacen al terminar todo el desarrollo, no por oleada. Los agentes nunca hacen commits ni tocan git.
 
