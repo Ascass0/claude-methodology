@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Sequence
 
-from . import branches, objectives, planfmt
+from . import branches, objectives, plan, planfmt
 from .errors import MthError
 from .files import atomic_write
 
@@ -149,6 +150,27 @@ def check_general(text: str) -> list[planfmt.Problem]:
     return problems + (check_phases(text) if "Fases" in found else [])
 
 
+def branch_tasks(text: str, ladder: Sequence[str] | None = None) -> tuple[list[plan.Task], list[planfmt.Problem]]:
+    """The tasks of a branch plan and every problem of their table (empty problems when it can be used)."""
+    start, rows = planfmt.sections(text).get("Tareas", (0, []))
+    header, body = planfmt.table(rows)
+    if (bad := planfmt.damaged_table(rows)) is not None:
+        return [], [planfmt.Problem(bad, "la tabla de tareas está dañada (falta el separador o una barra inicial)")]
+    if tuple(header) != TASK_COLUMNS:
+        return [], [planfmt.Problem(start, "la tabla de tareas debe tener las columnas: " + " | ".join(TASK_COLUMNS))]
+    if not body:
+        return [], [planfmt.Problem(start, "el plan no tiene tareas")]
+    goals = [ident for ident, _, _ in objectives.branch_checks(text)]
+    tasks, problems = plan.check_branch_tasks(rows, ladder, goals)
+    return tasks, [planfmt.Problem(p.line, p.message) for p in problems]
+
+
+def wave_key(path: Path, is_child: bool) -> tuple[str, str]:
+    """``(key, PLAN-NNNN)`` of the branch plan at ``path``: its waves are recorded under the key (SPEC-0037)."""
+    ident = (path.parent.name if is_child else path.name)[:9]
+    return (f"{ident}-{path.stem}" if is_child else path.stem), ident
+
+
 def check_branch(text: str) -> list[planfmt.Problem]:
     """Every problem that keeps a branch plan from being used (empty when complete)."""
     sections = planfmt.sections(text)
@@ -157,12 +179,7 @@ def check_branch(text: str) -> list[planfmt.Problem]:
         if name in sections and not any(line.strip() for _, line in sections[name][1]):
             problems.append(planfmt.Problem(sections[name][0], f"«{name}» está vacía"))
     if "Tareas" in sections:
-        start, rows = sections["Tareas"]
-        header, body = planfmt.table(rows)
-        if tuple(header) != TASK_COLUMNS:
-            problems.append(planfmt.Problem(start, "la tabla de tareas debe tener las columnas: " + " | ".join(TASK_COLUMNS)))
-        elif not body:
-            problems.append(planfmt.Problem(start, "el plan no tiene tareas"))
+        problems += branch_tasks(text)[1]
     if "Objetivos" in sections:
         problems += objectives.check_branch(text)
     return problems

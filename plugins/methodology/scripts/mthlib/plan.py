@@ -8,6 +8,8 @@ manifests of one wave with the plan and with the real working-tree changes.
 Every check reports all problems at once. When in doubt the answer is "no":
 an overlap that cannot be ruled out is an overlap, a missing manifest is a task
 that did not run.
+
+The ``Tareas`` table of a branch plan (SPEC-0037) has the same tasks and is checked here too.
 """
 from __future__ import annotations
 
@@ -34,6 +36,7 @@ _SECTION_END = re.compile(r"^#{1,2}\s")
 _SEPARATOR = re.compile(r"^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
 _TASK_ID = re.compile(r"^T-\d{2}$")
 _AC_ID = re.compile(r"^AC-\d{2,3}$")
+_BRANCH_CRITERION = re.compile(r"^((SPEC-\d{4}/)?(AC|FM)-\d{2,3}|B-\d{2})$")  # SPEC-0037: a branch plan spans specs
 _AC_DECLARED = re.compile(r"\*\*(AC-\d{2,3})\*\*")
 _CODE_SPAN = re.compile(r"`([^`]*)`")
 _WILDCARD = re.compile(r"[*?]")
@@ -135,7 +138,8 @@ def _parse_files(cell: str, line: int, problems: list[Problem]) -> tuple[str, ..
     return tuple(items)
 
 
-def _parse_rows(rows: list[tuple[int, str]], width: int, problems: list[Problem]) -> list[Task]:
+def _parse_rows(rows: list[tuple[int, str]], width: int, problems: list[Problem],
+                criterion: tuple[re.Pattern[str], str] = (_AC_ID, "AC-NN")) -> list[Task]:
     tasks: list[Task] = []
     for lineno, line in rows:
         cells = _cells(line)
@@ -154,8 +158,8 @@ def _parse_rows(rows: list[tuple[int, str]], width: int, problems: list[Problem]
         if not criteria:
             problems.append(Problem(lineno, "la tarea no declara criterios"))
         for c in criteria:
-            if not _AC_ID.match(c):
-                problems.append(Problem(lineno, f"criterio inválido: '{c}' (formato AC-NN)"))
+            if not criterion[0].match(c):
+                problems.append(Problem(lineno, f"criterio inválido: '{c}' (formato {criterion[1]})"))
         tasks.append(Task(task_id, wave, files, criteria, lineno, model))
     return tasks
 
@@ -219,14 +223,11 @@ def declared_criteria(text: str) -> list[str]:
     return list(dict.fromkeys(_AC_DECLARED.findall(text)))
 
 
-def check(text: str, ladder: Sequence[str] = DEFAULT_LADDER,
-          vocab: lang.Vocabulary = lang.ES) -> tuple[list[Task], list[Problem]]:
-    """Parse and validate the plan of a spec against its own criteria and the model ladder."""
-    tasks, problems = parse(text, vocab)
-    if not tasks:
-        return tasks, problems
+def _task_problems(tasks: list[Task], ladder: Sequence[str] | None) -> list[Problem]:
+    """Models outside the ladder, too many tasks and repeated IDs."""
+    problems: list[Problem] = []
     for t in tasks:
-        if t.model and t.model not in ladder:
+        if ladder is not None and t.model and t.model not in ladder:
             problems.append(Problem(t.line, f"{t.id}: modelo '{t.model}' fuera de models.ladder ({', '.join(ladder)})"))
     if len(tasks) > MAX_TASKS:
         problems.append(Problem(tasks[MAX_TASKS].line, f"el plan tiene {len(tasks)} tareas (máximo {MAX_TASKS})"))
@@ -236,15 +237,12 @@ def check(text: str, ladder: Sequence[str] = DEFAULT_LADDER,
             problems.append(Problem(t.line, f"{t.id} repetida (primera en la línea {seen[t.id].line})"))
         else:
             seen[t.id] = t
-    declared = declared_criteria(text)
-    assigned = {c for t in tasks for c in t.criteria}
-    for t in tasks:
-        for c in t.criteria:
-            if _AC_ID.match(c) and c not in declared:
-                problems.append(Problem(t.line, f"{t.id} asigna {c}, que la spec no declara"))
-    for c in declared:
-        if c not in assigned:
-            problems.append(Problem(0, f"{c} no está asignado a ninguna tarea del plan"))
+    return problems
+
+
+def _overlap_problems(tasks: list[Task]) -> list[Problem]:
+    """Tasks of one wave that may touch the same file."""
+    problems: list[Problem] = []
     for i, a in enumerate(tasks):
         for b in tasks[i + 1:]:
             if a.wave != b.wave or a.id == b.id:
@@ -254,7 +252,45 @@ def check(text: str, ladder: Sequence[str] = DEFAULT_LADDER,
                     if overlaps(fa, fb):
                         problems.append(Problem(b.line, f"{a.id} y {b.id} (oleada {a.wave}) pueden tocar el mismo "
                                                         f"fichero: '{fa}' / '{fb}'"))
-    return tasks, problems
+    return problems
+
+
+def check_branch_tasks(rows: list[tuple[int, str]], ladder: Sequence[str] | None = DEFAULT_LADDER,
+                       objectives: Sequence[str] = ()) -> tuple[list[Task], list[Problem]]:
+    """Parse and validate the ``Tareas`` table of a branch plan (SPEC-0037).
+
+    Args:
+        rows: Numbered lines of the section, header and separator included; the header is already checked.
+        ladder: Models a task may declare; ``None`` leaves them to ``mth plan check``, which knows the configured ones.
+        objectives: ``B-NN`` IDs of the branch plan; a task may not cite another one.
+    """
+    table = [(n, line) for n, line in rows if line.lstrip().startswith("|")]
+    problems: list[Problem] = []
+    tasks = _parse_rows(table[2:], len(_cells(table[0][1])), problems,
+                        (_BRANCH_CRITERION, "B-NN, AC-NN, FM-NN o SPEC-NNNN/AC-NN"))
+    problems += [Problem(n, "la tarea no dice cuándo está hecha") for n, line in table[2:] if not _cells(line)[-1]]
+    problems += [Problem(t.line, f"{t.id} cita {c}, que no es un objetivo de la rama")
+                 for t in tasks for c in t.criteria if c.startswith("B-") and c not in objectives]
+    return tasks, problems + _task_problems(tasks, ladder) + _overlap_problems(tasks)
+
+
+def check(text: str, ladder: Sequence[str] = DEFAULT_LADDER,
+          vocab: lang.Vocabulary = lang.ES) -> tuple[list[Task], list[Problem]]:
+    """Parse and validate the plan of a spec against its own criteria and the model ladder."""
+    tasks, problems = parse(text, vocab)
+    if not tasks:
+        return tasks, problems
+    problems += _task_problems(tasks, ladder)
+    declared = declared_criteria(text)
+    assigned = {c for t in tasks for c in t.criteria}
+    for t in tasks:
+        for c in t.criteria:
+            if _AC_ID.match(c) and c not in declared:
+                problems.append(Problem(t.line, f"{t.id} asigna {c}, que la spec no declara"))
+    for c in declared:
+        if c not in assigned:
+            problems.append(Problem(0, f"{c} no está asignado a ninguna tarea del plan"))
+    return tasks, problems + _overlap_problems(tasks)
 
 
 def next_model(ladder: Sequence[str], current: str) -> str:
@@ -535,7 +571,8 @@ def stats(lines: list[str], spec: str | None = None) -> tuple[list[ModelStats], 
         if not all(isinstance(event.get(k), str) for k in _EVENT_KEYS) or event["result"] not in OUTCOMES:
             unreadable += 1
             continue
-        if spec and event["spec"] != spec:
+        # a branch plan records one key per branch under its PLAN-NNNN (SPEC-0037)
+        if spec and event["spec"] != spec and not (spec.startswith("PLAN-") and event["spec"].startswith(f"{spec}-")):
             continue
         attempts[tuple(event[k] for k in ("spec", "task", "model", "manifest"))] = event["result"]
     per_model: dict[str, list[int]] = {}
