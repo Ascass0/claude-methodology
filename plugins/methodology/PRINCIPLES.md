@@ -96,7 +96,7 @@ Se traza el flujo normal y el de errores.
 - **Errores trazables:** todo error registrado incluye categoría, causa encadenada e ID de correlación. [criterio]
 - **Secretos nunca** en logs, trazas, mensajes de error, artefactos ni commits: se redactan. [criterio]
 - Si el proyecto lo admite, DEBERÍA usarse OpenTelemetry en lugar de un formato propio. [criterio]
-- **Trazabilidad del trabajo:** spec → ADR → código → test → commit → PR → versión; cada eslabón referencia al anterior por ID. [script: `mth trace`, trailer `Refs:`, cuerpo del PR, changelog]
+- **Trazabilidad del trabajo:** spec → ADR → código → test → commit → merge → versión; cada eslabón referencia al anterior por ID. [script: `mth trace`, trailer `Refs:`, mensaje del merge, changelog]
 
 ## 5. Código
 <!-- fases: implementar -->
@@ -172,17 +172,17 @@ Además:
 ### Ramas
 
 - `main` solo recibe versiones (desde `release/vX.Y.Z`, creada por `mth release`) y hotfixes. [GitHub + script; criterio si el remoto no aplica la protección]
-- `development` integra features terminadas, probadas y revisadas. [GitHub + script; criterio si el remoto no aplica la protección]
+- `development` integra features terminadas, probadas y revisadas. [hook + script]
 - Las ramas de trabajo parten de `development`: `feat/` (funcionalidad, exige spec), `fix/` (bug), `chore/` (mantenimiento, docs, CI). [script]
-- Una feature PUEDE tener hijas justificadas: `feat/runner--fix-cleanup` (`--` porque git no admite `feat/runner` y `feat/runner/fix` a la vez). [script]
-- Las hijas se integran en su padre antes de que la padre entre en `development`. [script: `mth integrate`]
-- Los tests se ejecutan en cada integración, también la de la padre con sus hijas ya integradas. [script]
+- Una feature DEBE desarrollarse en hijas (`feat/x--docs-y`), cada una con plan de rama; la primera, de documentación. [script]
+- Las hijas se integran en su padre antes de que entre en `development`. [script]
+- Los tests se ejecutan en cada integración, también la de la padre. [script]
 - `hotfix/` parte de `main`, publica una versión patch y se integra de vuelta en `development`. [script]
 - Los prefijos propios del repo (`sync/`, `security/`, `purge/`…) se declaran en su configuración con su flujo. [script]
 
 ### Merges
 
-- Todo merge DEBE hacerse por PR y como **merge commit** (`--no-ff`); NO DEBE usarse squash ni rebase. [GitHub + hook + script]
+- Hacia `main`, por PR; el resto, con `mth`. Siempre **merge commit** (`--no-ff`); NO DEBE usarse squash ni rebase. [GitHub + hook + script]
 - Al integrar se borra la rama; su historia queda en el merge commit. [script]
 - NO DEBE reescribirse historia compartida: sin rebase, force-push ni borrar etiquetas. Para traer cambios del destino, merge (`mth sync`). [hook + GitHub]
 - El merge commit DEBE resumir lo que integra, listar sus commits y reunir sus referencias. [script]
@@ -190,7 +190,7 @@ Además:
 ### Commits
 
 - **Temáticos:** un commit es un tema, una unidad funcional y reversible (no un fichero, tarea, oleada ni momento; el atómico es la excepción y se justifica): se revierte solo con la build en verde. Van aparte la spec o el ADR, el refactor, cada comportamiento, las herramientas y las plantillas del catálogo. [criterio]
-- **Procedimiento:** con el cambio terminado y los gates en verde, `mth commit --groups` lista lo pendiente y se hace un commit por tema. Los hallazgos de la revisión se aplican todos y cada corrección va a su commit; NO DEBE tener commit propio. Lo local sin publicar se reestructura antes de integrar. [criterio; `mth integrate` avisa]
+- **Procedimiento:** con el cambio terminado, `mth ready` [script]; después `mth commit --groups` lista lo pendiente y se hace un commit por tema. Los hallazgos de la revisión se aplican todos y cada corrección va a su commit; NO DEBE tener commit propio. Lo local sin publicar se reestructura antes de integrar. [criterio; `mth integrate` avisa]
 - **Conventional Commits** con cuerpo y trailer de referencias [script + hook]:
 
   ```
@@ -209,7 +209,7 @@ Además:
 - SemVer (`vX.Y.Z`) con etiquetas anotadas sobre el merge commit de `main`. [script]
 - Cada rama de primer nivel aporta un **fragmento** `changes/<tipo>-<slug>.md` con su `bump` y sus referencias; las ramas paralelas nunca entran en conflicto. [script]
 - Al publicar, los fragmentos pasan al `CHANGELOG.md` (Keep a Changelog) y se borran; la versión sale del mayor `bump`. [script]
-- La descripción del PR contiene resumen, referencias, fragmento y resultado de la revisión. [script]
+- El merge commit (y el PR a `main`) lleva resumen, referencias, fragmento y revisión. [script]
 
 ## 10. Revisión
 <!-- fases: revisar -->
@@ -218,18 +218,20 @@ Además:
 - Antes, lo determinista (tests, lint, `mth trace`, escáneres): un agente no revisa lo que una herramienta comprueba. [criterio]
 - Severidad de cada hallazgo: **bloqueante** (incumple un DEBE o un criterio de aceptación, o introduce un riesgo), **importante** (incumple un DEBERÍA) o **sugerencia**. Solo los bloqueantes impiden integrar. [script]
 - Los conflictos entre revisores se resuelven con la precedencia (§0). [criterio]
-- Una revisión vale mientras lo aportado por la rama no cambie; si cambia, se repite. [script]
+- Una revisión vale mientras lo aportado por la rama no cambie, en el árbol de trabajo. [script]
 
 ## 11. Autonomía
 <!-- fases: nucleo -->
 
-- Se trabaja de forma autónoma: crear ramas, commits, integrar, publicar y lanzar skills NO requiere permiso. Es `autonomy.level = full`, el valor por defecto.
-- Un repo con supervisión elige `until-pr` (integrar y publicar piden confirmación) o `supervised` (además, cada rama nueva, commit y push). Una confirmación rechazada NO DEBE sortearse por otra vía. [hook: el guard pide la confirmación; criterio: no sortearla]
-- La autonomía se apoya en gates deterministas: no se integra con tests en rojo, trazabilidad rota, revisiones pendientes ni CI en rojo. [script]
+- Se trabaja de forma autónoma: crear ramas, commits, integrar, publicar y lanzar skills NO requiere permiso. Es `autonomy.level = full` (por defecto).
+- Un repo elige `until-pr` (integrar y publicar piden confirmación) o `supervised` (además, cada rama nueva, commit y push). Una confirmación rechazada NO DEBE sortearse por otra vía. [hook: el guard la pide; criterio: no sortearla]
+- La autonomía se apoya en gates deterministas: no se integra con tests en rojo, trazabilidad rota, revisiones pendientes ni CI en rojo (salvo la `fix/` que arregla `development`). [script]
+- Con un plan acordado NO DEBE preguntarse si se continúa. [hook]
 - Se DEBE detener el trabajo y avisar solo si:
   1. dos specs o principios se contradicen y la precedencia no lo resuelve;
   2. un gate falla tres veces seguidas por la misma causa;
-  3. la tarea exige algo fuera de las specs con impacto irreversible (borrar datos, publicar fuera del flujo, tocar credenciales o infraestructura compartida).
+  3. la tarea exige algo fuera de las specs con impacto irreversible (borrar datos, publicar fuera del flujo, tocar credenciales o infraestructura compartida);
+  4. cambia el plan o lo pide la persona (`mth plan pause`).
 - Ante una ambigüedad menor: la interpretación más conservadora, documentada en la spec o el PR, y se continúa.
 
 ## 12. Proporcionalidad
@@ -252,6 +254,6 @@ El proceso escala con el impacto; lo determina el tipo de cambio, no la intuici�
 - [ ] Documentación, specs y ADR afectados actualizados.
 - [ ] `mth trace` sin hallazgos.
 - [ ] Fragmento de changelog completo (si aplica).
-- [ ] Todos los revisores han aprobado el HEAD final sin bloqueantes (si aplica).
+- [ ] Se integra lo que aprobaron los revisores, sin bloqueantes.
 - [ ] Ramas hijas integradas.
 - [ ] CI en verde.

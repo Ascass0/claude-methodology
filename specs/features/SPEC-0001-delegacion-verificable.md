@@ -3,6 +3,7 @@
 - Estado: implementada
 - Fecha: 2026-11-18
 - Formato: compacto
+- Modificada por: [SPEC-0037](SPEC-0037-planes-en-dos-niveles.md) (el reparto va en el plan de rama)
 - ADRs: ADR-0001
 - Sustituye a: —
 

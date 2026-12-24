@@ -64,6 +64,7 @@ class UpdateTestCase(unittest.TestCase):
         repo = self.repo()
         setup.upsert_claude_md(self.root, repo.cfg["paths"], repo.cfg.vocab)
         setup.install_hook(repo.git, repo.cfg["hooks"]["commit_msg"])
+        setup.set_autocompact(self.root)
         with contextlib.redirect_stdout(io.StringIO()):
             agents.Manager(repo.cfg).add([], "base", False)
         return self.repo()
@@ -248,6 +249,7 @@ class ApplyTests(unittest.TestCase):
     tearDown = test_mth.EndToEndTests.tearDown
     git = test_mth.EndToEndTests.git
     mth = test_mth.EndToEndTests.mth
+    mark_verified = test_mth.EndToEndTests.mark_verified
 
     def setUp(self):
         self.setUp_e2e()

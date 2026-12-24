@@ -124,8 +124,20 @@ def _invocations(command: str):
                     yield "git", rest[0]
 
 
+def _unprotects(command: str) -> bool:
+    """Whether the protection of the integration branch is being removed (SPEC-0039/AC-15).
+
+    Matched as text (a glued redirection or ``bash -c`` hides it from the tokens) and as tokens (quotes or
+    backslashes hide it from the text).
+    """
+    flag = "--unprotect-development"
+    return flag in command.replace("\\\n", "") or any(flag in token for s in _segments(command) for token in _clean_tokens(s))
+
+
 def confirmation(command: str, autonomy: str) -> str | None:
     """Why ``command`` needs the person's confirmation at this autonomy level, or None."""
+    if _unprotects(command):
+        return "se va a retirar la protección de la rama de integración en la forja"
     for prog, sub in _invocations(command):
         if (prog, sub) in CONFIRM[autonomy]:
             return f"autonomy.level = {autonomy}: `{prog} {sub}` requiere confirmación"
@@ -244,6 +256,8 @@ def decidable_without_config(command: str) -> bool:
     forges, any other git subcommand and ``--no-verify`` take the full path (SPEC-0031, ADR-0033, which
     amends ADR-0027 decision 4).
     """
+    if _unprotects(command):
+        return False
     for segment in _segments(command):
         tok = _clean_tokens(segment)
         if any(t in _MTH_SPELLINGS or t.rsplit("/", 1)[-1] in _MTH_NAMES for t in tok):

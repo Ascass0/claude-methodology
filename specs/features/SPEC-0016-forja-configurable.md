@@ -3,6 +3,7 @@
 - Estado: implementada
 - Fecha: 2026-11-24
 - Formato: compacto
+- Modificada por: [SPEC-0039](SPEC-0039-integracion-local-y-unica-rama-protegida.md) (AC-05: con `none`, `mth integrate` sí fusiona en `development`)
 - ADRs: [ADR-0012](../adr/process/ADR-0012-forja-configurable.md), [ADR-0011](../adr/process/ADR-0011-adopcion-deducir-por-defecto-o-preguntar.md)
 - Sustituye a: —
 

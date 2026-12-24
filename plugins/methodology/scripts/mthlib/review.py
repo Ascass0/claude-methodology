@@ -1,8 +1,8 @@
-"""Review records: proof that every configured reviewer approved the final HEAD.
+"""Review records: proof that every configured reviewer approved what is integrated.
 
 Records live in ``.git/mth/reviews.json`` (local, never committed) and are
-keyed by commit SHA. A record also keeps the fingerprint of what the branch contributed, so a clean record of another
-commit of the same branch is reused when that is still the same (ADR-0037). The summary of each review is copied into
+keyed by the git tree the reviewer saw (SPEC-0038). A record also keeps the fingerprint of what the branch contributed, so a clean record of other content
+of the same branch is reused when that is still the same (ADR-0037). The summary of each review is copied into
 the PR body for traceability.
 """
 from __future__ import annotations
@@ -164,8 +164,8 @@ def require_inside(root: Path, path: Path, what: str) -> None:
 _SAFE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
-def archive(root: Path, directory: Path, sha: str, agent: str, first: int, data: bytes) -> tuple[Path, int]:
-    """Write the verbatim report to ``<sha>-<agent>-<n>.md`` and never overwrite one.
+def archive(root: Path, directory: Path, tree: str, agent: str, first: int, data: bytes) -> tuple[Path, int]:
+    """Write the verbatim report to ``<tree>-<agent>-<n>.md`` and never overwrite one.
 
     Returns:
         The path and the attempt number actually used (>= ``first``).
@@ -174,15 +174,15 @@ def archive(root: Path, directory: Path, sha: str, agent: str, first: int, data:
         MthError: The name is unsafe, the directory resolves outside ``root`` (a symbolic link in
             a repository one does not trust), or it cannot be written; nothing is recorded.
     """
-    if not (_SAFE.fullmatch(sha) and _SAFE.fullmatch(agent)) or ".." in agent:
-        raise ReviewError("rejected", f"Nombre no válido para archivar el informe ({agent}, {sha[:12]}).",
-                          hint="El agente y el commit solo pueden llevar letras, dígitos, '.', '_' y '-'.")
+    if not (_SAFE.fullmatch(tree) and _SAFE.fullmatch(agent)) or ".." in agent:
+        raise ReviewError("rejected", f"Nombre no válido para archivar el informe ({agent}, {tree[:12]}).",
+                          hint="El agente y el árbol solo pueden llevar letras, dígitos, '.', '_' y '-'.")
     require_inside(root, directory, "no se archiva el informe")
     n = first
     try:
         directory.mkdir(parents=True, exist_ok=True)
         while True:
-            target = directory / f"{sha}-{agent}-{n}.md"
+            target = directory / f"{tree}-{agent}-{n}.md"
             try:
                 fh = open(target, "xb")
             except FileExistsError:
@@ -244,7 +244,7 @@ def _locked(git_dir: Path, timeout: float | None = None):
 MAX_SUMMARY = 4096
 
 
-def record_report(git_dir: Path, root: Path, reviews_dir: Path, branch: str, sha: str, agent: str,
+def record_report(git_dir: Path, root: Path, reviews_dir: Path, branch: str, tree: str, agent: str,
                   report: Path, summary: str, fingerprint: str | None = None) -> dict:
     """Record a review computed from the report; failures are recorded as ``failed``.
 
@@ -262,7 +262,7 @@ def record_report(git_dir: Path, root: Path, reviews_dir: Path, branch: str, sha
     require_inside(root / ".work", report, "el informe no se lee")  # not any file of the repository
     with _locked(git_dir):
         try:
-            previous = results(git_dir, branch, sha).get(agent, {})
+            previous = results(git_dir, branch, tree).get(agent, {})
             if not isinstance(previous, dict):
                 raise TypeError("la entrada no es un objeto")
             counters = (int(previous.get("attempts", 0)), int(previous.get("failures", 0)))
@@ -281,11 +281,11 @@ def record_report(git_dir: Path, root: Path, reviews_dir: Path, branch: str, sha
             data, entry["reason"] = None, str(exc)
         if data is not None:
             # An archive already at that path (--report points at it) is kept as is.
-            same = report.resolve() == (reviews_dir / f"{sha}-{agent}-{attempt}.md").resolve()
+            same = report.resolve() == (reviews_dir / f"{tree}-{agent}-{attempt}.md").resolve()
             if same:
                 path = report
             else:
-                path, attempt = archive(root, reviews_dir, sha, agent, attempt, data)
+                path, attempt = archive(root, reviews_dir, tree, agent, attempt, data)
             entry["report"] = str(path)
             entry["report_sha256"] = hashlib.sha256(data).hexdigest()
             try:
@@ -302,25 +302,25 @@ def record_report(git_dir: Path, root: Path, reviews_dir: Path, branch: str, sha
         if previous:  # the overwritten entry stays visible in the trace and in the record
             entry["previous_status"] = previous.get("status", "ok")
         try:
-            record(git_dir, branch, sha, agent, entry)
+            record(git_dir, branch, tree, agent, entry)
         except MthError as exc:
             raise ReviewError("store", exc.message, exc.hint, archived=Path(entry["report"]) if "report" in entry else None) from exc
         return entry
 
 
-def record(git_dir: Path, branch: str, sha: str, agent: str, entry: dict) -> None:
+def record(git_dir: Path, branch: str, tree: str, agent: str, entry: dict) -> None:
     data = _load(git_dir)
     entry["ts"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    data.setdefault(branch, {}).setdefault(sha, {})[agent] = entry
+    data.setdefault(branch, {}).setdefault(tree, {})[agent] = entry
     atomic_write(_store(git_dir), json.dumps(data, ensure_ascii=False, indent=2))
 
 
-def results(git_dir: Path, branch: str, sha: str) -> dict[str, dict]:
-    return _load(git_dir).get(branch, {}).get(sha, {})
+def results(git_dir: Path, branch: str, tree: str) -> dict[str, dict]:
+    return _load(git_dir).get(branch, {}).get(tree, {})
 
 
 def reused_mark(entry: dict) -> str:
-    """`` (reutilizada de <sha8>)`` for a record taken from another commit, else nothing."""
+    """`` (reutilizada de <sha8>)`` for a record taken from another tree, else nothing."""
     origin = entry.get("reused_from")
     return f" (reutilizada de {str(origin)[:8]})" if origin else ""
 
@@ -340,23 +340,23 @@ def _reusable(entry: object, fingerprint: str) -> bool:
             and entry.get("blocking") == 0)
 
 
-def _latest_reusable(by_sha: dict, sha: str, agent: str, fingerprint: str) -> tuple[str, dict] | None:
-    """``(commit, record)`` of the latest reusable record of ``agent`` on a commit other than ``sha``."""
+def _latest_reusable(by_tree: dict, tree: str, agent: str, fingerprint: str) -> tuple[str, dict] | None:
+    """``(commit, record)`` of the latest reusable record of ``agent`` of a tree other than ``tree``."""
     best: tuple[str, str, dict] | None = None
-    for other, records in by_sha.items():
-        entry = records.get(agent) if other != sha else None
+    for other, records in by_tree.items():
+        entry = records.get(agent) if other != tree else None
         if _reusable(entry, fingerprint) and (best is None or str(entry.get("ts", "")) > best[0]):
             best = (str(entry.get("ts", "")), other, entry)
     return (best[1], best[2]) if best else None
 
 
-def resolve(git_dir: Path, branch: str, sha: str, agents: list[str], fingerprint: str | None = None) -> dict[str, dict]:
-    """The record that counts for each agent: the one of ``sha`` if it exists, else the latest clean one of the branch.
+def resolve(git_dir: Path, branch: str, tree: str, agents: list[str], fingerprint: str | None = None) -> dict[str, dict]:
+    """The record that counts for each agent: the one of ``tree`` if it exists, else the latest clean one of the branch.
 
-    A record taken from another commit is a copy marked with ``reused_from``. Without a fingerprint nothing is reused.
+    A record taken from another tree is a copy marked with ``reused_from``. Without a fingerprint nothing is reused.
     """
-    by_sha = _load(git_dir).get(branch, {})
-    own = by_sha.get(sha, {})
+    by_tree = _load(git_dir).get(branch, {})
+    own = by_tree.get(tree, {})
     found: dict[str, dict] = {}
     for agent in agents:
         if agent in own:
@@ -364,15 +364,15 @@ def resolve(git_dir: Path, branch: str, sha: str, agents: list[str], fingerprint
             continue
         if not fingerprint:
             continue
-        latest = _latest_reusable(by_sha, sha, agent, fingerprint)
+        latest = _latest_reusable(by_tree, tree, agent, fingerprint)
         if latest:
             found[agent] = {**latest[1], "reused_from": latest[0]}
     return found
 
 
-def check(git_dir: Path, branch: str, sha: str, agents: list[str], fingerprint: str | None = None,
+def check(git_dir: Path, branch: str, tree: str, agents: list[str], fingerprint: str | None = None,
           unavailable: str | None = None) -> dict[str, dict]:
-    """Return the records when every agent approved ``sha`` (or a commit that contributed the same).
+    """Return the records when every agent approved ``tree`` (or content that contributed the same).
 
     ``unavailable`` says why no fingerprint could be computed; it is added to the hint of a missing review.
 
@@ -382,11 +382,11 @@ def check(git_dir: Path, branch: str, sha: str, agents: list[str], fingerprint: 
     if not agents:
         raise MthError("La revisión es obligatoria pero review.agents está vacío.",
                        hint="Declara los agentes revisores del repo en .claude/methodology.toml.")
-    found = resolve(git_dir, branch, sha, agents, fingerprint)
+    found = resolve(git_dir, branch, tree, agents, fingerprint)
     missing = [a for a in agents if a not in found]
     if missing:
         why = f" No se reutiliza ninguna revisión anterior: {unavailable}" if unavailable else ""
-        raise MthError(f"Faltan revisiones del HEAD actual ({sha[:8]}): {', '.join(missing)}.",
+        raise MthError(f"Faltan revisiones del contenido actual ({tree[:8]}): {', '.join(missing)}.",
                        hint="Ejecuta la skill mth-review. Un cambio en lo que aporta la rama invalida las revisiones previas." + why)
     failed = [a for a in agents if found[a].get("status", "ok") == "failed"]
     if failed:
@@ -396,5 +396,5 @@ def check(git_dir: Path, branch: str, sha: str, agents: list[str], fingerprint: 
     blocking = [a for a in agents if found[a]["blocking"] > 0]
     if blocking:
         raise MthError(f"Hay hallazgos bloqueantes sin resolver: {', '.join(blocking)}.",
-                       hint="Corrige, haz commit y vuelve a revisar.")
+                       hint="Corrige y vuelve a revisar.")
     return {a: found[a] for a in agents}

@@ -28,7 +28,7 @@ class TemplateTests(unittest.TestCase):
         # verifies: SPEC-0024/AC-09
         # verifies: SPEC-0024/FM-09
         self.assertTrue(TEXT.startswith(secretci.MARK))
-        self.assertRegex(TEXT, r"(?m)^on:\n  pull_request:\n  push:\n    branches: \[main, development\]")
+        self.assertRegex(TEXT, r"(?m)^on:\n  pull_request:\n  push:\n    branches: \[main, @DEVELOPMENT@\]")
         self.assertRegex(TEXT, r"(?m)^permissions:\n  contents: read$")
         for use in re.findall(r"uses:\s*(\S+)", TEXT):  # every action pinned by a full commit SHA
             self.assertRegex(use, r"@[0-9a-f]{40}$", use)

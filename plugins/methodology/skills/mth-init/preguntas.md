@@ -37,7 +37,7 @@ Antes de preguntar, lee {CLAUDE.md / AGENTS.md}. Si nada contradice las reglas b
 
 Siempre es `deducida` (del host del remoto): no se pregunta. Esta sección sirve para corregirla (por ejemplo, un GitHub Enterprise con otro dominio, o un GitLab autoalojado cuyo host no es `gitlab.com` ni empieza por `gitlab.`, que se detectan como `none`) y para `mth-reconfigure`.
 
-**Pregunta:** La metodología integra y publica con PR en GitHub. Con GitLab usa `glab`. Sin forja, `mth integrate` y `mth release` hacen solo la parte local (gates, changelog, rama de release) y terminan con la lista de pasos manuales, porque `mth` no puede comprobar la CI y nunca fusiona sin hacerlo. Tu remoto está en {host}. ¿Qué forja es?
+**Pregunta:** La metodología integra en local y publica en `main` con PR en GitHub. Con GitLab usa `glab`. Sin forja, `mth integrate` fusiona avisando de que no comprueba la CI y `mth release` termina con la lista de pasos manuales hacia `main`. Tu remoto está en {host}. ¿Qué forja es?
 
 - **{La detectada} (Recomendado)**: la que deduce el inventario. Respuesta: `{"option": "github"}`, `{"option": "gitlab"}` o `{"option": "none"}`
 - **GitHub**: `mth` usa `gh` para PR, merges y releases. Respuesta: `{"option": "github"}`
@@ -63,8 +63,8 @@ Si la persona no quiere adoptar, no es una respuesta: ejecuta `mth init --declin
 
 **Pregunta:** La metodología separa `main` (solo versiones publicadas) de `development` (lo integrado y aún no publicado): las ramas de trabajo salen de `development` y una versión pasa de `development` a `main`, así que `main` siempre es una versión. En tu remoto {hay `develop` / solo hay `main`}. ¿Qué rama hace de `development`?
 
-- **Usar `{develop}` (Recomendado si existe)**: tu rama de integración hace de `development`; el CI y las protecciones siguen igual. Vista previa: `feat/x → {develop} → main (v1.4.0)`. Respuesta: `{"option": "usar", "branch": "{develop}"}`
-- **Crear `development`**: rama nueva desde `main`; habrá que ajustar CI y protecciones a ese nombre. Vista previa: `feat/x → development → main`. Respuesta: `{"option": "crear"}`
+- **Usar `{develop}` (Recomendado si existe)**: tu rama de integración hace de `development`; la CI sigue igual y solo `main` queda protegida. Vista previa: `feat/x → {develop} → main (v1.4.0)`. Respuesta: `{"option": "usar", "branch": "{develop}"}`
+- **Crear `development`**: rama nueva desde `main`; habrá que ajustar la CI a ese nombre. Vista previa: `feat/x → development → main`. Respuesta: `{"option": "crear"}`
 
 ## `commits`
 

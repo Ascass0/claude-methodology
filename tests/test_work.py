@@ -210,6 +210,7 @@ class InitTests(unittest.TestCase):
     tearDown = test_mth.EndToEndTests.tearDown
     git = test_mth.EndToEndTests.git
     mth = test_mth.EndToEndTests.mth
+    mark_verified = test_mth.EndToEndTests.mark_verified
 
     def test_init_prepares_work(self):
         # verifies: SPEC-0010/AC-06

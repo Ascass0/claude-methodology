@@ -12,10 +12,11 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from . import __version__, agents, catalog, compact, secretci, setup, smoke
+from . import __version__, agents, catalog, compact, forge, secretci, setup, smoke
 from .config import CONFIG_PATH, Config, load
 from .errors import MthError
 from .git import Git
+from .log import warn
 from .trace import Tracer
 
 AUTOMATIC = "automatica"
@@ -25,7 +26,7 @@ CLASSES = (AUTOMATIC, DECISION, INFORMATIVE)
 
 TEMPLATE = setup.TEMPLATES / "methodology.toml"
 # Tables the person owns: a missing key there is a choice, not a gap.
-OWNED = {("ids",), ("review", "paths"), ("release", "version_files"), ("branches", "extra")}
+OWNED = {("flow_model",), ("ids",), ("review", "paths"), ("release", "version_files"), ("branches", "extra")}
 PATH_KEYS = ("docs", "specs", "adr", "changes", "changelog", "claude_md")
 
 
@@ -135,7 +136,7 @@ def _secrets_ci(repo: Repo) -> str | None:  # SPEC-0024/AC-12
 def _secrets_workflow(repo: Repo) -> str | None:  # SPEC-0024/AC-13
     if not setup.secrets_workflow_applies(repo.cfg):
         return None
-    state = secretci.state(repo.git.root, repo.cfg["secrets"]["baseline"], repo.cfg.forge)
+    state = secretci.state(repo.git.root, repo.cfg["secrets"]["baseline"], repo.cfg.forge, repo.cfg.development)
     return f"workflow de secretos {state}" if state in ("stale", "absent") else None
 
 
@@ -160,6 +161,42 @@ def _secrets(repo: Repo) -> str | None:  # SPEC-0022/AC-12
     return "secrets.mode sin decidir: no se buscan secretos al integrar" if repo.cfg["secrets"]["mode"] == "" else None
 
 
+def _flow(repo: Repo) -> str | None:  # SPEC-0039/AC-14 (and the transition of SPEC-0037 and SPEC-0038)
+    if repo.cfg["flow_model"] >= 2:
+        return None
+    manual = ("" if forge.automated(repo.cfg.forge) else
+              f"; si tu servidor protege {repo.cfg.development}, quita esa protección a mano")
+    return ("el flujo cambió: plan general y un plan por rama hija, `mth ready` antes de commitear, integración "
+            f"con merge local (solo main por PR/MR){manual}")
+
+
+def _protection(repo: Repo) -> str | None:  # SPEC-0039/AC-09
+    cfg, git = repo.cfg, repo.git
+    if not forge.automated(cfg.forge):
+        return None
+    try:
+        hub = forge.open_client(git.root, cfg.forge, git.remote_url(), git.github_repo())
+        owner = hub.protection(cfg.development)
+    except MthError as exc:
+        warn(f"No se ha podido consultar la protección de {cfg.development}: {exc.message} {exc.hint or ''}", stderr=True)
+        return None
+    if owner is None:
+        return None
+    if owner == "mth":
+        return (f"{cfg.development} exige PR/MR y `mth integrate` no podrá subirla; con la confirmación de la "
+                "persona: `mth github --unprotect-development`")
+    return (f"{cfg.development} está protegida y puede rechazar el push de `mth integrate`; mth no creó esa "
+            "protección: quítala o permite el push a mano en los ajustes del repositorio")
+
+
+def _ci_push(repo: Repo) -> str | None:  # SPEC-0039/AC-16
+    return setup.ci_missing_on_development(repo.cfg, repo.git)
+
+
+def _autocompact(repo: Repo) -> str | None:  # SPEC-0041/AC-02
+    return f"{setup.AUTOCOMPACT_KEY} sin declarar en .claude/settings.json" if setup.autocompact_missing(repo.git.root) else None
+
+
 def _smoke(repo: Repo) -> str | None:
     notices = smoke.warnings(repo.git, bool(agents.catalog_names(repo.cfg.root)))
     return notices[0] if notices else None
@@ -182,6 +219,10 @@ REGISTRY: tuple[GapKind, ...] = (
     GapKind("secretos-hook", DECISION, "Activar el hook pre-commit (secrets.hook = \"on\") o no (\"off\")", _secrets_hook),
     GapKind("secretos-ci", DECISION, "Activar el workflow de secretos (secrets.ci = \"on\") o no (\"off\")", _secrets_ci),
     GapKind("secretos-workflow", AUTOMATIC, "Escribir el workflow de secretos desde la plantilla", _secrets_workflow),
+    GapKind("autocompactado", AUTOMATIC, "Declarar el autocompactado al 40 %", _autocompact),
+    GapKind("flujo", DECISION, "Explicar el flujo nuevo y, si se adopta, escribir flow_model = 2", _flow),
+    GapKind("proteccion-development", DECISION, "Preguntar una vez si se retira la protección de development", _protection),
+    GapKind("ci-push", INFORMATIVE, "Disparar la CI también en push a development", _ci_push),
     GapKind("humo", INFORMATIVE, "Ejecutar mth smoke", _smoke),
     GapKind("triangulacion", INFORMATIVE, "Trabajo de tests por spec (mth trace --single)", _single),
 )

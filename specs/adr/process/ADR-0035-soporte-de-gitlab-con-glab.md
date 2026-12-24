@@ -26,6 +26,8 @@
 
 Modifica ADR-0011 (punto 2, «CI y publicación»), ADR-0012 (puntos 3 y 5) y ADR-0022 («otras forjas»). Detalle en [SPEC-0034](../../features/SPEC-0034-soporte-de-gitlab-con-glab.md).
 
+Modificado por [ADR-0040](ADR-0040-integracion-local-y-unica-rama-protegida.md) (punto 3): `integrate` y la vuelta a `development` no abren MR.
+
 ## Rechazado
 
 - Fallback automático al camino manual sin `glab`: oculta un fallo de configuración.

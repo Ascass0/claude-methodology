@@ -3,6 +3,7 @@
 - Estado: implementada
 - Fecha: 2026-11-23
 - Formato: compacto
+- Modificada por: [SPEC-0038](SPEC-0038-verificar-antes-de-commitear.md) (el registro se hace sobre el árbol de trabajo)
 - ADRs: [ADR-0008](../adr/process/ADR-0008-catalogo-de-plantillas-de-agentes.md)
 - Sustituye a: la parte de [SPEC-0001](SPEC-0001-delegacion-verificable.md) que toma los bloqueantes de la última línea del informe (AC-12 queda ampliado, no anulado)
 

@@ -11,18 +11,18 @@ Principios: `mth principles git` antes de empezar.
 
 ## Cuándo
 
-Se commitea **al terminar**, no mientras se trabaja: primero todo el cambio desarrollado, probado, documentado y con los gates en verde, y solo entonces se agrupa en commits. Un commit no es un punto de guardado. Un fallo que aparece antes de commitear se corrige en el árbol y entra en el commit de su tema; nunca genera un commit «fix» propio.
+Se commitea **al terminar**, no mientras se trabaja: primero todo el cambio desarrollado, probado, documentado, revisado (skill `mth-review`) y verificado con `mth ready`, y solo entonces se agrupa en commits. Un commit no es un punto de guardado. Un fallo que aparece antes de commitear se corrige en el árbol y entra en el commit de su tema; nunca genera un commit «fix» propio.
 
 ## Agrupar (procedimiento)
 
 Guía con dos casos reales y el criterio: [agrupacion.md](agrupacion.md).
 
-1. **Gates en verde** con todo el cambio en el árbol.
+1. **`mth ready`** con todo el cambio en el árbol: comprobación previa, tests, trazabilidad, secretos y revisiones. Registra la huella; `mth commit` la exige y cualquier edición obliga a repetirlo.
 2. **Listar lo pendiente:** `mth commit --groups` clasifica los ficheros por ruta (spec/ADR, tests, changelog, catálogo, herramientas, docs, código), enlaza cada test con su módulo y su spec, y propone grupos con las líneas de cada fichero. Es una propuesta reproducible: no hace commits ni distingue refactor de comportamiento.
 3. **Decidir los temas** con esa evidencia y con el diff. Van siempre aparte: la spec o el ADR, un refactor sin cambio de comportamiento, cada comportamiento nuevo o corregido, las herramientas y las plantillas del catálogo. Código, tests, docs y fragmento de un mismo comportamiento van juntos. «Un tema» es una unidad funcional y reversible, no un fichero por commit.
 4. **Un commit por tema** (ver «Confirmar»).
 5. **Comprobar la revertibilidad:** cada commit, solo, deja los tests en verde. Un commit de un único cambio mínimo es la excepción y se justifica en el cuerpo; varios commits de un mismo tema, o uno por tarea u oleada, no son temáticos: fúndelos.
-6. **Tras la revisión:** recoge todos los hallazgos, aplícalos todos, vuelve a ejecutar `mth commit --groups` y lleva cada corrección al commit de su tema. No añadas commits «fix» sueltos.
+6. **Correcciones:** los hallazgos de la revisión se aplican en el árbol, antes de commitear. No añadas commits «fix» sueltos.
 7. **Antes de integrar:** si hay commits locales sin publicar que no cumplen lo anterior, reestructúralos (`git reset --soft <destino>` y vuelve a agrupar). Con la historia ya publicada no se reescribe.
 
 `mth integrate` avisa, sin bloquear, de un commit que mezcla spec o ADR con implementación y de un commit pequeño que parece una corrección de otro de la rama. `mth review status` repite esos avisos para los revisores.

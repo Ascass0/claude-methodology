@@ -15,7 +15,8 @@ from .hooks import (COMMIT_MSG, HOOK_MARK, LAUNCHER, MTH, MTH_PY, PRE_COMMIT, Ho
 from .config import CONFIG_PATH, Config, load, parse
 from .ids import IdRegistry
 from .errors import MthError
-from .gh import GitHub
+from .files import atomic_write
+from .gh import RULESET, GitHub
 from .git import Git
 from .log import say, warn
 
@@ -31,6 +32,8 @@ METHODOLOGY_ADR = re.compile(r"-(adopcion|adoption|reestructuracion|reconfigurat
 MARKETPLACE = "claude-methodology"
 PLUGIN = "methodology"
 
+AUTOCOMPACT_KEY, AUTOCOMPACT_PERCENT = "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE", "40"  # SPEC-0041
+
 
 def secrets_workflow_applies(cfg: Config) -> bool:
     """The secrets CI is written only with ``secrets.ci = "on"``, GitHub or GitLab and a required CI (SPEC-0024, SPEC-0034)."""
@@ -45,7 +48,7 @@ def sync_secrets_workflow(root: Path, cfg: Config) -> str | None:
     """
     if not secrets_workflow_applies(cfg):
         return None
-    previous = secretci.install(root, cfg["secrets"]["baseline"], cfg.forge)
+    previous = secretci.install(root, cfg["secrets"]["baseline"], cfg.forge, cfg.development)
     if cfg.forge == forge.GITLAB and secretci.gitlab_include_missing(root):  # SPEC-0034/AC-13: never edited by mth
         warn(f"Añade a tu .gitlab-ci.yml:  include: {{ local: \"{secretci.GITLAB_INCLUDE}\" }}")
     return previous
@@ -110,6 +113,41 @@ def _merge_settings(root: Path, marketplace_repo: str) -> None:
     data.setdefault("enabledPlugins", {})[f"{PLUGIN}@{MARKETPLACE}"] = True
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def _env_settings(root: Path) -> dict:
+    """``.claude/settings.json`` with a usable ``env`` table.
+
+    Raises:
+        MthError: The file or its ``env`` does not have the expected shape (nothing is written).
+    """
+    data = agents.read_settings(root)
+    if not isinstance(data.get("env", {}), dict):
+        raise MthError(".claude/settings.json: 'env' no es un objeto; no se modifica.", hint="Corrígelo y repite.")
+    return data
+
+
+def autocompact_missing(root: Path) -> bool:
+    """Whether the repository declares no autocompaction threshold of its own.
+
+    Raises:
+        MthError: The settings file does not have the expected shape.
+    """
+    return AUTOCOMPACT_KEY not in _env_settings(root).get("env", {})
+
+
+def set_autocompact(root: Path) -> None:
+    """Declare the autocompaction threshold unless the repository already has one (SPEC-0041).
+
+    Raises:
+        MthError: The settings file does not have the expected shape.
+    """
+    data = _env_settings(root)
+    if AUTOCOMPACT_KEY in data.get("env", {}):
+        return
+    data.setdefault("env", {})[AUTOCOMPACT_KEY] = AUTOCOMPACT_PERCENT
+    atomic_write(root / agents.SETTINGS, agents.settings_text(data))
+    say(f"· Autocompactado al {AUTOCOMPACT_PERCENT} % en {agents.SETTINGS}")
 
 
 def decline(start: Path) -> None:
@@ -190,8 +228,9 @@ def init(start: Path, marketplace_repo: str | None, github: bool, config_file: s
     if cfg["secrets"]["hook"] == "on":
         check_hook_mode(git, cfg["hooks"]["pre_commit"], PRE_COMMIT)
     if secrets_workflow_applies(cfg):
-        secretci.render(cfg["secrets"]["baseline"], cfg.forge)  # fail before any mutation on an unsafe baseline
+        secretci.render(cfg["secrets"]["baseline"], cfg.forge, cfg.development)  # fail before any mutation on an unsafe baseline
     chosen = plan.catalog if plan is not None else []
+    _env_settings(root)  # an unusable settings file stops the adoption before any mutation
     blockers = agents.Manager(cfg).blockers(chosen)  # SPEC-0012: before any mutation
     if blockers:
         raise MthError("No se pueden instalar los agentes del catálogo elegidos:\n"
@@ -225,6 +264,7 @@ def init(start: Path, marketplace_repo: str | None, github: bool, config_file: s
     upsert_claude_md(root, cfg["paths"], cfg.vocab)
     if marketplace_repo:
         _merge_settings(root, marketplace_repo)
+    set_autocompact(root)
     install_hook(git, cfg["hooks"]["commit_msg"])
     sync_secrets_hook(git, cfg)
     sync_secrets_workflow(root, cfg)
@@ -304,7 +344,7 @@ def reconfigure(start: Path, answers_file: str, only: str | None = None) -> None
     if new_cfg["secrets"]["hook"] == "on":
         check_hook_mode(git, new_cfg["hooks"]["pre_commit"], PRE_COMMIT)
     if secrets_workflow_applies(new_cfg):
-        secretci.render(new_cfg["secrets"]["baseline"], new_cfg.forge)
+        secretci.render(new_cfg["secrets"]["baseline"], new_cfg.forge, new_cfg.development)
     if new_cfg["hooks"]["commit_msg"] == "chain" and not _chainable(git):
         raise MthError("hooks.commit_msg = chain necesita un hook commit-msg ajeno que encadenar, y no hay ninguno.",
                        hint="Conserva el modo actual: encadenar sin hook rechazaría todos los commits.")
@@ -353,11 +393,36 @@ def reconfigure(start: Path, answers_file: str, only: str | None = None) -> None
     say(f"✓ Reestructuración en {RECONFIGURE_BRANCH}. Haz las migraciones pendientes y después mth integrate.")
 
 
-def configure_github(root: Path, main: str, development: str) -> None:
-    """Merge commits only, no auto-delete (mth deletes branches) and protected long-lived branches.
+def _merged_ruleset(detail: dict, main_ref: str, unprotected_ref: str | None) -> dict:
+    """The ruleset to write: ``detail`` (what exists) plus ``main`` and the base rules, without ``unprotected_ref``."""
+    conditions = detail.get("conditions") or {}
+    ref_name = conditions.get("ref_name") or {}
+    included = [ref for ref in dict.fromkeys([main_ref, *ref_name.get("include", [])]) if ref != unprotected_ref]
+    base = [{"type": "deletion"}, {"type": "non_fast_forward"},
+            {"type": "pull_request", "parameters": {
+                "required_approving_review_count": 0, "dismiss_stale_reviews_on_push": False,
+                "require_code_owner_review": False, "require_last_push_approval": False,
+                "required_review_thread_resolution": False, "allowed_merge_methods": ["merge"]}}]
+    rules = detail.get("rules") or []
+    have = {r.get("type") for r in rules}
+    ruleset = {"name": RULESET, "target": "branch", "enforcement": "active",
+               "conditions": {**conditions, "ref_name": {"include": included,
+                                                         "exclude": ref_name.get("exclude", [])}},
+               "rules": rules + [r for r in base if r["type"] not in have]}
+    if "bypass_actors" in detail:
+        ruleset["bypass_actors"] = detail["bypass_actors"]
+    return ruleset
 
-    Failures are reported, not fatal: repository settings need admin rights and
-    the local flow stays correct without them (mth enforces the same rules).
+
+def configure_github(root: Path, main: str, development: str, unprotect: bool = False) -> None:
+    """Merge commits only, no auto-delete (mth deletes branches) and a protected ``main`` (SPEC-0039).
+
+    A ruleset of an earlier version that also protects ``development`` keeps doing so unless ``unprotect``;
+    what else it holds (rules, exclusions, bypass actors) is kept. Failures are reported, not fatal
+    (repository settings need admin rights), except when a removal was asked for.
+
+    Raises:
+        MthError: ``gh`` is not usable, or ``unprotect`` and ``development`` could not be released.
     """
     hub = GitHub(root, Git(root).github_repo())
     hub.ensure_ready()
@@ -370,21 +435,45 @@ def configure_github(root: Path, main: str, development: str) -> None:
         warn("No se pudieron aplicar los ajustes de merge (¿permisos de admin?).")
     else:
         say("· Ajustes de merge aplicados: solo merge commits")
-    ruleset = {"name": "claude-methodology", "target": "branch", "enforcement": "active",
-               "conditions": {"ref_name": {"include": [f"refs/heads/{main}", f"refs/heads/{development}"],
-                                           "exclude": []}},
-               "rules": [{"type": "deletion"}, {"type": "non_fast_forward"},
-                         {"type": "pull_request", "parameters": {
-                             "required_approving_review_count": 0, "dismiss_stale_reviews_on_push": False,
-                             "require_code_owner_review": False, "require_last_push_approval": False,
-                             "required_review_thread_resolution": False, "allowed_merge_methods": ["merge"]}}]}
-    existing = json.loads(hub.api("GET", f"repos/{full}/rulesets", check=False).stdout or "[]")
-    current = next((r for r in existing if isinstance(r, dict) and r.get("name") == ruleset["name"]), None)
-    method, path = ("PUT", f"repos/{full}/rulesets/{current['id']}") if current else ("POST", f"repos/{full}/rulesets")
+    try:
+        current, detail = hub.ruleset(full)
+    except MthError as exc:  # fail closed: rewriting it blind could drop a protection
+        if unprotect:
+            raise MthError(f"{development} sigue protegida: {exc.message}", hint=exc.hint) from exc
+        warn(f"{exc.message} No se modifica el ruleset.")
+        return
+    integration_ref = f"refs/heads/{development}"
+    ruleset = _merged_ruleset(detail, f"refs/heads/{main}", integration_ref if unprotect else None)
+    included = ruleset["conditions"]["ref_name"]["include"]
+    if not unprotect and integration_ref in included:
+        warn(f"{development} sigue protegida: solo se retira con `mth github --unprotect-development`.")
+    method, path = ("PUT", f"repos/{full}/rulesets/{current}") if current else ("POST", f"repos/{full}/rulesets")
+    names = " y ".join(b.removeprefix("refs/heads/") for b in included)
     if hub.api(method, path, ruleset, check=False).returncode != 0:
-        warn(f"No se pudo crear el ruleset de {main}/{development} (¿permisos o plan de GitHub?).")
-    else:
-        say(f"· Ruleset aplicado: {main} y {development} solo por PR, sin borrado ni force-push")
+        if unprotect:
+            raise MthError(f"{development} sigue protegida: GitHub rechazó el cambio del ruleset.",
+                           hint="Comprueba que tienes permisos de administración.")
+        warn(f"No se pudo aplicar el ruleset de {names} (¿permisos o plan de GitHub?).")
+        return
+    say(f"· Ruleset aplicado: {names} solo por PR, sin borrado ni force-push")
+    if unprotect and hub.protection(development):
+        raise MthError(f"{development} sigue protegida por algo que mth no creó.",
+                       hint="Quítalo en los ajustes del repositorio.")
+
+
+def ci_missing_on_development(cfg: Config, git: Git) -> str | None:
+    """Why the CI seems not to run on a push to ``development``; ``None`` if it does or it cannot be told."""
+    if not (cfg["ci"]["required"] and forge.automated(cfg.forge) and git.remote_has(cfg.development)):
+        return None
+    try:
+        hub = forge.open_client(git.root, cfg.forge, git.remote_url(), git.github_repo())
+        state = hub.ci_state(git.sha(git.remote_ref(cfg.development)))
+    except MthError as exc:
+        warn(f"No se ha podido comprobar la CI de {cfg.development}: {exc.message} {exc.hint or ''}", stderr=True)
+        return None
+    if state != "none":
+        return None
+    return f"la CI no se ejecuta en push a {cfg.development}: con ci.required = true `mth integrate` la exigirá"
 
 
 # -- doctor ---------------------------------------------------------------------
@@ -417,7 +506,7 @@ def _doctor_secrets_pieces(git: Git, cfg: Config, report) -> None:
             report(False, "secrets.ci sin decidir: la CI no escanea secretos en cada PR (mth update --plan)",
                    blocking=False)
     elif cfg["secrets"]["ci"] == "on" and secrets_workflow_applies(cfg):
-        state = secretci.state(git.root, cfg["secrets"]["baseline"], cfg.forge)
+        state = secretci.state(git.root, cfg["secrets"]["baseline"], cfg.forge, cfg.development)
         report(state == "current", f"Workflow de secretos: {state}", blocking=False)
         if cfg.forge == forge.GITLAB:
             report(not secretci.gitlab_include_missing(git.root),
@@ -487,12 +576,14 @@ def doctor(start: Path) -> int:
     elif cfg.forge == forge.GITLAB:
         report(_glab_ready(git), "glab instalado y autenticado")
     else:
-        report(True, f"forge = {cfg.forge}: mth integrate y mth release hacen solo la parte local")
+        report(True, f"forge = {cfg.forge}: sin CI que comprobar; publicar en main es manual")
     try:
         status = install_hook(git, cfg["hooks"]["commit_msg"])
         report(status != "foreign", f"Hook commit-msg: {status}")
     except MthError as exc:
         report(False, f"Hook commit-msg: {exc.message}")
+    if why := ci_missing_on_development(cfg, git):
+        warn(why)  # SPEC-0039/AC-16: a warning, never a failed adoption
     for key in ("docs", "specs", "adr", "changes"):
         report((git.root / cfg["paths"][key]).is_dir(), f"Directorio {cfg['paths'][key]}/")
     log_path = git.root / cfg["paths"]["changelog"]

@@ -51,5 +51,6 @@ def say(msg: str) -> None:
     print(msg, flush=True)
 
 
-def warn(msg: str) -> None:
-    print(f"⚠ {msg}", flush=True)
+def warn(msg: str, stderr: bool = False) -> None:
+    """Warning line; on ``stderr`` where stdout may be parsed (``--json``)."""
+    print(f"⚠ {msg}", file=sys.stderr if stderr else sys.stdout, flush=True)
