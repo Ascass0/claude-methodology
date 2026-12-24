@@ -267,7 +267,7 @@ def transition(path: Path, new: str, today: date | None = None) -> Plan:
     if new == "acordado":
         if problems := check(text):
             raise MthError(f"{plan.ident} no se puede acordar ({len(problems)} problemas):\n"
-                           + "\n".join(f"  - {p}" for p in problems[:30]),
+                           + planfmt.listing(problems),
                            hint="Corrige el plan con la persona y vuelve a ejecutar `mth plan agree`.")
         text = _set_field(text, "Acordado con", f"la persona que desarrolla ({(today or date.today()).isoformat()})")
     if new == "ejecutado" and planflow.looks_general(text) \

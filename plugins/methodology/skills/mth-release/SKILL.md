@@ -43,9 +43,9 @@ El mismo flujo con `glab`: MR a `main`, pipeline, merge commit, etiqueta, releas
 
 ## Hotfix
 
-1. `mth branch hotfix <slug> [--spec …]` (desde `main`).
+1. Plan de la rama acordado con la persona (`mth plan new <slug> --single`, `mth plan agree`) y `mth branch hotfix <slug> --plan PLAN-NNNN [--spec …]` (desde `main`).
 2. Test de regresión y fix; fragmento con `bump: patch`.
-3. Revisión (skill `mth-review`).
+3. Revisión (skill `mth-review`) sobre el árbol sin commitear; después `mth ready` y `mth commit`.
 4. `mth hotfix finish`: mismos gates que una integración, versión patch (con la misma comprobación y actualización de `release.version_files`), publicación en `main` y merge de vuelta a `development`.
 
 `mth doctor` muestra la versión que declara cada fichero de `release.version_files` (✓ coincide con la última etiqueta, ⚠ desfasada, ✗ ausente o patrón no único).

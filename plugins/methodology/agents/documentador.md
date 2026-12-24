@@ -30,7 +30,7 @@ No haces commits: el agente principal los hace.
 
 ## Procedimiento
 
-1. Lee el diff (`git diff <base>...HEAD`) e identifica qué cambia para quien usa u opera el proyecto: comportamiento, interfaces, configuración, flags, comandos, despliegue, límites.
+1. Lee el diff aún sin commitear (`git diff --merge-base <base>` y los ficheros sin seguimiento de `git status`) e identifica qué cambia para quien usa u opera el proyecto: comportamiento, interfaces, configuración, flags, comandos, despliegue, límites.
 2. Localiza la documentación que lo describe (`grep` por nombres de flags, comandos, rutas e IDs). Actualiza lo existente antes de crear nada nuevo; si un tema ya tiene su documento, enlázalo en lugar de repetirlo.
 3. Completa el fragmento de changelog: viñetas orientadas a quien usa el proyecto, en la sección correcta (`Añadido`, `Cambiado`, `Obsoleto`, `Eliminado`, `Corregido`, `Seguridad`), sin texto de plantilla.
 4. Enlaces internos relativos y dentro del repo; lo que vive en otro repo, con URL absoluta. Ejecuta `mth trace` (el comando del contexto de sesión) y deja cero hallazgos en lo que has tocado.

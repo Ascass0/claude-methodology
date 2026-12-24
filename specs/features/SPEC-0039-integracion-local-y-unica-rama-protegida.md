@@ -73,6 +73,7 @@
 | FM-12 | La protección no se puede consultar | No se informa la brecha; `mth integrate` nombra la protección si el push se rechaza | AC-09 |
 | FM-13 | `development` la protege algo que `mth` no creó | No se toca; se indica que se quite a mano | AC-09 |
 | FM-14 | La retirada pedida no se puede hacer o `development` sigue protegida | `mth github --unprotect-development` falla y dice que sigue protegida | AC-09 |
+| FM-15 | La rama o el destino cambian mientras pasan los gates | No se fusiona ni se publica; repetir tras `mth ready` | AC-01 |
 | FM-04 | Interrupción entre merge y limpieza | Repetir `mth integrate` completa sin un segundo merge | AC-04 |
 | FM-05 | La persona no confirma quitar la protección | No se toca; `mth` explica que el push a `development` fallará | AC-09 |
 

@@ -1,6 +1,6 @@
 # SPEC-0038 · Verificar antes de commitear
 
-- Estado: aprobada
+- Estado: implementada
 - Fecha: 2026-12-24
 - Formato: compacto
 - ADRs: [ADR-0039](../adr/process/ADR-0039-verificar-antes-de-commitear.md)

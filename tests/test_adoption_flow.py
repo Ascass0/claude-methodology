@@ -162,7 +162,7 @@ class ProtectionTests(unittest.TestCase):
     def test_removing_it_always_asks_the_person(self):
         # verifies: SPEC-0039/AC-15
         command = "$MTH github --unprotect-development"
-        for disguised in (f"{command}>log", f"{command} 2>&1", f"bash -c '{command}'"):
+        for disguised in ('mth github --unprotect-"development"', "mth github --unprotect-dev\\elopment", f"{command}>log", f"{command} 2>&1", f"bash -c '{command}'"):
             self.assertIsNotNone(guard.confirmation(disguised, "full"), disguised)
             self.assertFalse(guard.decidable_without_config(disguised), disguised)
         for autonomy in ("full", "until-pr", "supervised"):

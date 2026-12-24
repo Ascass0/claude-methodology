@@ -1,6 +1,6 @@
 # SPEC-0040 · Objetivos medibles y ejecución continua del plan
 
-- Estado: aprobada
+- Estado: implementada
 - Fecha: 2026-12-24
 - Formato: compacto
 - ADRs: [ADR-0041](../adr/process/ADR-0041-objetivos-medibles-y-ejecucion-continua-del-plan.md)

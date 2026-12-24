@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from .plangates import general_plan, integrated, plans_dir, require_objectives, traced
-from . import branches, changelog, commits, forge, globs, integration, limits, planflow, plans, ready, releaseplan, review, reviewscope, secretgate, versions, work
+from . import branches, changelog, commits, forge, globs, integration, limits, planflow, planfmt, plans, ready, releaseplan, review, reviewscope, secretgate, versions, work
 from .config import Config
 from .errors import MthError
 from .files import atomic_write
@@ -444,7 +444,7 @@ def start(ctx: Ctx, kind: str, slug: str, child: bool, spec: str | None, plan: s
     if kind in cfg["changes"]["required_for"] and not general:
         _write_fragment(ctx, info, refs)
     g.push(name)
-    ctx.tracer.event("branch.start", branch=name, base=base, spec=spec, plan=plan_path.name[:9] if plan_path else None)
+    ctx.tracer.event("branch.start", branch=name, base=base, spec=spec, plan=planfmt.ident_of(plan_path) if plan_path else None)
     say(f"✓ Rama {name} creada desde {base}")
     return name
 
@@ -637,7 +637,7 @@ def integrate(ctx: Ctx, title: str, summary: str) -> None:
     frag = _fragment(ctx, info)
     _gate_trace(ctx)
     _gate_secrets(ctx, f"{g.remote_ref(target)}..HEAD")
-    committed = g.sha("HEAD^{tree}")
+    head, committed = g.sha("HEAD"), g.sha("HEAD^{tree}")
     reviews = _review(ctx, info, branch, committed)
     tests = _gate_tests(ctx)
     require_objectives(ctx, info, branch)
@@ -645,13 +645,14 @@ def integrate(ctx: Ctx, title: str, summary: str) -> None:
 
     if target == cfg.development:
         integration.require_green_ci(ctx, branch, info.kind == "fix" and not info.is_child)
+    integration.require_unmoved(ctx, branch, head)
     g.push(branch)
     refs = list(dict.fromkeys((frag.refs if frag else []) + [r for _, m in found for r in commits.refs_of(m)]))
     report = _integration_report(summary, refs, frag, tests, reviews)
     subject, body = _merge_message(title, 0, branch, target, found, frag.refs if frag else [], report)
     message = f"{subject}\n\n{body}\n"
     _gate_secrets_text(ctx, message)  # free text and reviewers' words: no range scan sees a message
-    integration.merge_branch(ctx, branch, target, message)
+    integration.merge_branch(ctx, branch, target, message, head)
     ctx.tracer.event("integrate", branch=branch, target=target, sha=g.sha(target))
     say(f"✓ {branch} integrada en {target}; rama borrada, historia conservada")
 

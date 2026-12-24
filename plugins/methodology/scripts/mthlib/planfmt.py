@@ -11,6 +11,7 @@ from pathlib import Path
 from .errors import MthError
 
 MAX_BYTES = 256 * 1024  # a plan is a short working document: anything bigger is not read
+MAX_LISTED = 30  # problems shown in one error
 
 
 @dataclass(frozen=True)
@@ -36,6 +37,16 @@ def sections(text: str) -> dict[str, tuple[int, list[tuple[int, str]]]]:
         elif current is not None:
             current.append((number, line))
     return found
+
+
+def listing(problems: list) -> str:
+    """The first ``MAX_LISTED`` problems, one per line."""
+    return "\n".join(f"  - {p}" for p in problems[:MAX_LISTED])
+
+
+def ident_of(path: Path) -> str:
+    """``PLAN-NNNN`` of the plan file or plan folder at ``path``."""
+    return path.name[:9]
 
 
 def cells(line: str) -> list[str]:

@@ -8,7 +8,7 @@ Metodología de desarrollo autónomo dirigido por specs para Claude Code, distri
 
 El criterio (diseño, calidad, documentación) queda en los principios y en los agentes revisores de cada repositorio.
 
-> Flujo de ramas, planes y commits aprobado y pendiente de implementar: [docs/flujo-de-trabajo.md](docs/flujo-de-trabajo.md).
+Flujo de ramas, planes y commits, con sus comandos: [docs/flujo-de-trabajo.md](docs/flujo-de-trabajo.md).
 
 ## Contenido
 
@@ -52,7 +52,7 @@ Orden seguro en un equipo:
 
 Si alguien se adelanta, quien siga con la versión anterior verá `Clave desconocida en la configuración: '<clave>' (claude-methodology X.Y.Z no la reconoce)`. Ningún comando `mth` se ejecuta y su hook `commit-msg` rechaza los commits hasta que actualice. Las versiones anteriores a la 0.6.0 muestran solo "Revisa la ortografía".
 
-Actualizar no toca ficheros versionados del repo. Las ramas a medias, los fragmentos y las revisiones registradas siguen valiendo. El hook `commit-msg` apunta a la carpeta de la versión instalada y el hook de sesión lo reinstala en cada sesión nueva. Si se hace un commit tras actualizar y antes de abrir sesión, y la versión antigua ya no está en la caché, el hook lo rechaza con `claude-methodology no encontrado`: basta con abrir una sesión nueva.
+Actualizar no toca ficheros versionados del repo. Las ramas a medias, los fragmentos y las revisiones registradas siguen valiendo. Excepción, al pasar al flujo de ramas padre e hijas: desde que la versión está instalada, toda rama exige `mth ready` antes de commitear e integrar, y `mth integrate` fusiona sin PR/MR salvo hacia `main`, aunque `flow_model` sea anterior a 2. En una rama abierta basta ejecutar `mth ready` antes del siguiente commit o de integrarla. El hook `commit-msg` apunta a la carpeta de la versión instalada y el hook de sesión lo reinstala en cada sesión nueva. Si se hace un commit tras actualizar y antes de abrir sesión, y la versión antigua ya no está en la caché, el hook lo rechaza con `claude-methodology no encontrado`: basta con abrir una sesión nueva.
 
 ## Adopción en un repositorio
 
@@ -115,7 +115,7 @@ El fichero de configuración se regenera, así que se pierden sus comentarios: e
 | `changes.required_for` | Ramas que aportan fragmento de changelog |
 | `review.agents` / `required_for` | Agentes revisores del repo (en orden de precedencia) y ramas que exigen revisión |
 | `roles.*` | Agentes del repo para coder, documentador, verificador y planificador (`roles.planner`, por defecto `planificador`) |
-| `plans.required_for` | Tipos de rama que necesitan un plan acordado antes de crearse y de integrarse (por defecto `feat`, `fix` y `hotfix`). El plan es un fichero local de `.work/plans/`, nunca se commitea. Ver [SPEC-0023](specs/features/SPEC-0023-planes-acordados-antes-de-desarrollar.md) y [ADR-0021](specs/adr/process/ADR-0021-planes-acordados-antes-de-desarrollar.md) |
+| `plans.required_for` | Tipos de rama que necesitan un plan antes de crearse y de integrarse (por defecto `feat`, `fix` y `hotfix`): acordado con la persona en `feat` y `hotfix`, sin aprobación en una `fix`. El plan es un fichero local de `.work/plans/`, nunca se commitea. Ver [SPEC-0037](specs/features/SPEC-0037-planes-en-dos-niveles.md) y [ADR-0038](specs/adr/process/ADR-0038-planes-en-dos-niveles.md) |
 | `models.*` | Escalera de reintento (`ladder`, por defecto `haiku`, `sonnet`, `opus`) y nivel de las tareas sin modelo (`task`), de los revisores (`review`, y `reviewers` para fijar el de cada revisor: `reviewers = { revisor-seguridad = "opus" }`, [SPEC-0032](specs/features/SPEC-0032-modelo-por-revisor.md)) y del documentador (`documenter`). Ver [SPEC-0002](specs/features/SPEC-0002-niveles-de-modelo.md); `mth models` los muestra y, además, indica que el planificador va fijo en `opus` (no es configurable) |
 | `ci.required` | Exigir CI en verde en cada PR (fail-safe) |
 | `trace.*` | Comprobaciones activas, ficheros incluidos (`include`) y exclusiones justificadas |
@@ -199,7 +199,7 @@ Un fork convive con la historia, los tags y los ficheros de upstream. Prepara la
 
 | Regla | Mecanismo |
 |---|---|
-| Toda idea `feat`, `fix` o `hotfix` parte de un plan acordado con la persona, antes de la rama | `mth plan new/agree/list/show/done`; `mth branch --plan PLAN-NNNN` exige el plan acordado y `mth integrate` y `mth hotfix finish` exigen que la rama figure en un plan en curso (`[plans]`). Ver [ADR-0021](specs/adr/process/ADR-0021-planes-acordados-antes-de-desarrollar.md) |
+| Toda idea `feat`, `fix` o `hotfix` parte de un plan antes de la rama; `feat` y `hotfix`, acordado con la persona | `mth plan new/child/agree/list/show/done`; `mth branch --plan PLAN-NNNN` exige el plan y `mth integrate` y `mth hotfix finish`, sus objetivos cumplidos (`[plans]`). Ver [SPEC-0037](specs/features/SPEC-0037-planes-en-dos-niveles.md) y [ADR-0038](specs/adr/process/ADR-0038-planes-en-dos-niveles.md) |
 | Toda feature parte de una spec | `mth integrate` exige que el fragmento de una `feat` referencie su spec |
 | Cada AC tiene test | `mth trace`: una spec `implementada` sin `verifies: SPEC/AC` falla |
 | Una spec que declara superficie de seguridad (`- Seguridad:` distinta de `ninguna`) tiene al menos un AC `[SEG]` | `mth trace` (formato compacto). Ver [SPEC-0026](specs/features/SPEC-0026-criterios-de-seguridad-en-las-specs.md) |

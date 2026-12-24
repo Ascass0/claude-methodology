@@ -142,15 +142,27 @@ def resume_interrupted(ctx: Ctx) -> None:
             return
 
 
-def merge_branch(ctx: Ctx, branch: str, target: str, message: str) -> None:
-    """Merge the work ``branch`` into ``target`` with a merge commit, push it and delete the branch.
+def require_unmoved(ctx: Ctx, branch: str, verified: str) -> None:
+    """Refuse a branch that no longer points at the commit the gates saw (ADR-0039).
+
+    Raises:
+        MthError: ``branch`` moved while the gates ran.
+    """
+    if ctx.git.sha(branch) != verified:
+        raise MthError(f"{branch} ha cambiado mientras pasaban los gates: no se publica.",
+                       hint="`mth ready` sobre el nuevo contenido y repite `mth integrate`.")
+
+
+def merge_branch(ctx: Ctx, branch: str, target: str, message: str, verified: str) -> None:
+    """Merge the commit ``verified`` of ``branch`` into ``target``, push it and delete the branch.
 
     Raises:
         MthError: ``target`` has commits of its own, the merge does not apply or the push is refused;
             the remote is unchanged and ``branch`` is left checked out.
     """
     g = ctx.git
-    head, remote = g.sha(branch), g.remote_ref(target)
+    require_unmoved(ctx, branch, verified)
+    head, remote = verified, g.remote_ref(target)
     _switch(ctx, target)
     try:
         pending = False
@@ -168,14 +180,22 @@ def merge_branch(ctx: Ctx, branch: str, target: str, message: str) -> None:
         if not pending:
             _require_no_local_commits(ctx, target, branch)
             g.checkout_synced(target)
-            if failed := _merge(ctx, branch, message):
+            if not g.is_ancestor(target, verified):  # it advanced after the gates: nothing tested that merge
+                raise MthError(f"{target} ha avanzado mientras pasaban los gates.",
+                               hint="`mth sync`, `mth ready` y repite `mth integrate`.")
+            if failed := _merge(ctx, verified, message):
                 raise MthError(f"El merge de {branch} en {target} no se aplica:\n{failed[1]}", hint="`mth sync` y repite.")
         if cause := _push_or_undo(ctx, target):
             raise _refusal(target, cause, "Si el destino avanzó, `mth sync`, `mth ready` y repite `mth integrate`.")
     except MthError:
         g.out("checkout", branch)
         raise
-    g.delete_branch(branch)
+    ctx.tracer.event("integrate.published", branch=branch, target=target, sha=g.sha(target))
+    try:
+        g.delete_branch(branch)
+    except MthError as error:
+        raise MthError(f"El merge de {branch} en {target} ya está publicado, pero no se ha podido borrar la rama: "
+                       f"{error.message}", hint=f"Desde {branch}, repite `mth integrate` para completar la limpieza.") from error
 
 
 def merge_back(ctx: Ctx, tag: str, message: str) -> None:
@@ -209,7 +229,7 @@ def merge_back(ctx: Ctx, tag: str, message: str) -> None:
         if failed := _merge(ctx, main, message):
             conflicted, cause = failed
             if not conflicted:
-                raise MthError(f"No se puede fusionar {cfg.main} en {dev}:\n{cause}", hint="Corrige la causa y repite.")
+                raise MthError(f"No se puede fusionar {cfg.main} en {dev}:\n{cause}", hint="Corrige la causa y repite (un hotfix, desde su rama).")
             _raise_conflict(ctx, BACK_PREFIX + tag.replace(".", "-"))
         before = g.sha(g.remote_ref(dev))
         cause = _push_or_undo(ctx, dev)
@@ -218,7 +238,7 @@ def merge_back(ctx: Ctx, tag: str, message: str) -> None:
         if g.sha(g.remote_ref(dev)) == before:  # not a race: retrying cannot help
             break
         time.sleep(_PUSH_BACKOFF_SECONDS * (attempt + 1))
-    raise _refusal(dev, cause, "Repite el comando.")
+    raise _refusal(dev, cause, "Repite el comando (un hotfix, desde su rama).")
 
 
 def _raise_conflict(ctx: Ctx, branch: str) -> None:

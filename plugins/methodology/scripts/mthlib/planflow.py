@@ -167,7 +167,7 @@ def branch_tasks(text: str, ladder: Sequence[str] | None = None) -> tuple[list[p
 
 def wave_key(path: Path, is_child: bool) -> tuple[str, str]:
     """``(key, PLAN-NNNN)`` of the branch plan at ``path``: its waves are recorded under the key (SPEC-0037)."""
-    ident = (path.parent.name if is_child else path.name)[:9]
+    ident = planfmt.ident_of(path.parent if is_child else path)
     return (f"{ident}-{path.stem}" if is_child else path.stem), ident
 
 
@@ -187,7 +187,7 @@ def check_branch(text: str) -> list[planfmt.Problem]:
 
 def _require(problems: list[planfmt.Problem], what: str) -> None:
     if problems:
-        raise MthError(f"{what} está incompleto:\n" + "\n".join(f"  - {p}" for p in problems[:30]),
+        raise MthError(f"{what} está incompleto:\n" + planfmt.listing(problems),
                        hint="Complétalo y repite el comando.")
 
 
@@ -204,7 +204,7 @@ def create_child(plan_path: Path, name: str) -> Path:
     """
     if not _CHILD_NAME.fullmatch(name):
         raise MthError(f"Nombre de rama hija inválido: '{name}' (<tipo>-<slug>).")
-    ident = plan_path.name[:9]
+    ident = planfmt.ident_of(plan_path)
     if not is_general(planfmt.raw(plan_path)):
         raise MthError(f"{ident} no es un plan general: no tiene hijas.")
     folder = child_plan_dir(plan_path)
@@ -264,7 +264,7 @@ def check_child(plan_path: Path, text: str, name: str, done: list[str]) -> str:
     path = child_plan(plan_path, name)
     if path is None:
         raise MthError(f"Falta el plan de la rama {name}.",
-                       hint=f"Créalo con `mth plan child {plan_path.name[:9]} {name}` y complétalo.")
+                       hint=f"Créalo con `mth plan child {planfmt.ident_of(plan_path)} {name}` y complétalo.")
     _require(check_branch(planfmt.raw(path)), f"El plan {path.name}")
     return first
 
