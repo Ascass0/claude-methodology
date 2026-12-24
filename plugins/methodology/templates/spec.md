@@ -40,7 +40,4 @@ Interfaces y datos, una regla por línea. Enlaza los ADR.
 
 - **AC-01**: CUANDO <disparador>, <sistema> DEBE <respuesta verificable>.
 
-<!-- Si vas a delegar dos o más tareas en agentes dev-*, añade aquí la sección de nivel 2
-     "Plan de trabajo" con el formato de la skill mth-spec. -->
-
 ## Notas
