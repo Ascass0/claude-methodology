@@ -70,7 +70,8 @@ La adopción es una entrevista guiada, con la skill `mth-init`:
 - crea `development` desde `main` si no existe;
 - abre `chore/adopt-methodology` con `.claude/methodology.toml`, `docs/`, `specs/features/`, `specs/adr/`, `changes/`, `CHANGELOG.md` (con marcador de versiones) y un bloque gestionado en `CLAUDE.md` (el resto del fichero no se toca);
 - instala el hook `commit-msg` (según `hooks.commit_msg` si ya había uno);
-- con `--github`: solo merge commits en el repo y un ruleset que protege `main` y `development` (PR obligatorio, sin borrado ni force-push).
+- con `--github`: solo merge commits en el repo y un ruleset que protege **solo `main`** (PR obligatorio, sin borrado ni force-push). En un repo que ya protegía `development`, `mth update` lo señala y se retira con `mth github --unprotect-development`, tras tu confirmación.
+- en `.claude/settings.json`, el autocompactado del contexto al 40 % (`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`), salvo que el repo ya declare otro valor ([SPEC-0041](specs/features/SPEC-0041-autocompactado-al-40-en-repos-adoptados.md)).
 
 Después se ajusta `.claude/methodology.toml` (comando de tests, esquema de IDs, revisores, roles, prefijos de rama propios), se comprueba con `mth doctor` y se integra con `mth integrate`. En una adopción gradual, `trace.legacy_base` evita que el contenido anterior bloquee la trazabilidad; `mth trace --legacy` lo lista.
 
@@ -136,7 +137,7 @@ Además del gate de `mth integrate` ([ADR-0020](specs/adr/security/ADR-0020-gate
 - **`mth secrets --staged`:** escanea con `gitleaks` solo lo preparado y nunca imprime valores. Falla cerrado: sin `gitleaks`, con un error de la herramienta o al agotar el tiempo, termina con error. Requiere `gitleaks` 8.19.0 o posterior, en el `PATH` o instalado con `mth tools install gitleaks` (ver [Herramientas externas](#herramientas-externas-mth-tools)); `mth doctor` informa del origen y la versión, y avisa de una versión anterior o de una copia gestionada de otra versión que la del manifiesto.
 - **Hook `pre-commit`** (`secrets.hook = "on"`): ejecuta `mth secrets --staged` y rechaza el commit si hay secretos o si no encuentra `mth`. Convive con un hook ajeno según `hooks.pre_commit`; con el directorio de hooks versionado, `replace` y `chain` fallan sin tocar nada y piden añadir `mth secrets --staged` al gestor de hooks. `git commit --no-verify` lo salta: por eso existe la CI. Con `"off"`, `mth` retira su hook y no toca uno ajeno.
 - **CI de secretos** (`secrets.ci = "on"`): solo con `ci.required = true` y `forge = github` o `gitlab`. Con `gitlab`, `mth` escribe `.gitlab/ci/secrets.yml` (con marca, gitleaks fijado) y no toca `.gitlab-ci.yml`: añade tú `include: { local: ".gitlab/ci/secrets.yml" }`; `mth init`, `update` y `doctor` avisan si falta. Con `github`, el workflow `.github/workflows/secrets.yml`: Escanea cada PR y cada push a `main` y `development` con un binario de `gitleaks` de versión y suma de comprobación fijadas, sin acciones de terceros para escanear. Lo escribe `mth` desde la plantilla, con `secrets.baseline` sustituida (solo letras, cifras, `.`, `_`, `-` y `/`). Lleva una marca en la primera línea: un fichero con ese nombre sin marca es ajeno y no se sobrescribe; `mth doctor` avisa.
-- **Protección de rama:** una rama puede editar o borrar el workflow en su propio PR. La protección de `main` y `development` debe exigir la comprobación del workflow, y la revisión debe mirar los cambios de `.github/workflows/**`.
+- **Protección de rama:** una rama puede editar o borrar el workflow en su propio PR. La protección de `main` debe exigir la comprobación del workflow, y la revisión debe mirar los cambios de `.github/workflows/**`.
 - **Brechas de `mth update`:** `secretos-hook` y `secretos-ci` (decisión, mientras la clave está sin decidir) y `secretos-workflow` (automática: escribe el workflow cuando falta o está desactualizado, una vez decidido). Con el hook activado, `mth update` también lo reinstala si falta.
 
 ### Herramientas externas (`mth tools`)
@@ -272,7 +273,7 @@ Si un repositorio necesita supervisión, elige `until-pr` o `supervised` en `aut
 
 ## Límites conocidos
 
-- **El guard no es una frontera de seguridad.** Analiza el texto del comando; un comando ofuscado lo evade. La imposición real sobre `main` y `development` es el ruleset de GitHub. Si el guard falla, deja pasar (fail-open documentado) para no paralizar al agente.
+- **El guard no es una frontera de seguridad.** Analiza el texto del comando; un comando ofuscado lo evade. La imposición real sobre `main` es el ruleset de GitHub; `development` solo la protegen el guard y los gates de `mth`. Si el guard falla, deja pasar (fail-open documentado) para no paralizar al agente.
 - **Rulesets:** requieren permisos de administración y, en repositorios privados, un plan de GitHub que los incluya. Si no se pueden aplicar, `mth init --github` avisa y el flujo local sigue imponiendo las mismas reglas.
 - **Las tareas de una oleada comparten árbol de trabajo:** no se aíslan en worktrees, así que un agente puede ver ficheros a medio escribir por otro. Los cambios fuera de alcance se detectan al cerrar la oleada con `mth plan verify`, no al escribirlos.
 - **Las revisiones se registran en `.git/mth/`** (local): no viajan entre máquinas. Su resumen queda en el mensaje del merge commit (y en el PR a `main`).

@@ -19,6 +19,7 @@ CONFIG_PATH = Path(".claude") / "methodology.toml"
 
 DEFAULTS: dict[str, Any] = {
     "version": 1,
+    "flow_model": 1,  # SPEC-0039: a repository that does not declare it adopted an earlier flow
     "remote": "origin",
     "forge": "github",  # SPEC-0016
     "commands": {"test": None, "precommit": ""},
@@ -74,6 +75,7 @@ AUTONOMY_LEVELS = ("full", "until-pr", "supervised")  # SPEC-0007
 # Expected type of every leaf key. Tables not listed here are rejected.
 _SCHEMA: dict[str, Any] = {
     "version": int,
+    "flow_model": int,
     "remote": str,
     "forge": str,
     "commands": {"test": str, "precommit": str},

@@ -31,6 +31,13 @@ class Forge(Protocol):
 
     def release(self, tag: str, notes: str) -> None: ...
 
+    def protection(self, branch: str) -> str | None:
+        """``"mth"``, ``"other"`` or ``None``: who makes ``branch`` require a pull or merge request.
+
+        Raises:
+            MthError: The forge cannot be asked.
+        """
+
     def ci_state(self, sha: str) -> str:
         """``green``, ``red``, ``pending``, ``none`` (no run yet) or ``unknown`` for a commit (SPEC-0039).
 

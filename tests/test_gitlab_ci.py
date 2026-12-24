@@ -30,7 +30,7 @@ class GitlabTemplateTests(unittest.TestCase):
         self.assertRegex(TEXT, r'GITLEAKS_SHA256: "[0-9a-f]{64}"')
         self.assertRegex(TEXT, r"(?m)^  image: alpine:\d+\.\d+$")
         for needle in ("sha256sum -c", "timeout: 15 minutes", "--connect-timeout", "--max-time", "--retry 3", "--redact",
-                       "--exit-code 2", "--baseline-path", "merge_request_event", '"main"', '"development"',
+                       "--exit-code 2", "--baseline-path", "merge_request_event", '"main"', '"@DEVELOPMENT@"',
                        'GIT_DEPTH: "0"', secretci.PLACEHOLDER):
             self.assertIn(needle, TEXT)
         self.assertNotIn("gitleaks-action", TEXT)

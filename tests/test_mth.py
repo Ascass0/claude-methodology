@@ -352,8 +352,6 @@ class EndToEndTests(unittest.TestCase):
         log = self.git("log", "-1", "--format=%B", "origin/development")
         self.assertEqual(log.splitlines()[0], "feat(runner): ephemeral runner")
         self.assertIn("Refs: SPEC-0001", log)
-        # verifies: SPEC-0039/AC-02
-        # verifies: SPEC-0039/AC-12
         self.assertEqual(log.splitlines()[2], "Merge feat/runner into development.")
         for expected in ("AC-01 verificado.", "Sin hallazgos.", "revisor-x", "Tests: `true`"):
             self.assertIn(expected, log)

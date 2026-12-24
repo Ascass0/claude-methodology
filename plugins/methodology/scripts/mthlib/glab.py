@@ -175,6 +175,20 @@ class GitLab:
             return "green" if status == "success" else "red"
         return "unknown" if status in ("canceled", "skipped", "manual") else "pending"
 
+    def protection(self, branch: str) -> str | None:
+        """``"other"`` when the project protects ``branch`` (``mth`` never creates it); ``None`` if not.
+
+        Raises:
+            MthError: GitLab cannot be asked.
+        """
+        proc = self._api("GET", f"/protected_branches/{quote(branch, safe='')}", check=False)
+        if proc.returncode == 0:
+            return "other"
+        cause = f"{proc.stderr}{proc.stdout}"
+        if _NOT_FOUND.search(cause):
+            return None
+        raise MthError("glab no pudo consultar la protección de la rama.", hint=redact(cause.strip())[-300:])
+
     def _pin(self, number: int, sha: str | None) -> None:
         """Remember the commit whose pipeline passed; without it the merge could not be bound to it.
 

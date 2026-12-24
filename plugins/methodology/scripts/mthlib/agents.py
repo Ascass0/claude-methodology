@@ -160,7 +160,8 @@ def without_hook(settings: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _settings_text(settings: dict[str, Any]) -> str:
+def settings_text(settings: dict[str, Any]) -> str:
+    """The on-disk form of ``.claude/settings.json``."""
     return json.dumps(settings, indent=2, ensure_ascii=False) + "\n"
 
 
@@ -252,7 +253,7 @@ class Changes:
         if SHIM in self.files and self.files[SHIM] is not None:
             atomic_write(self.root / SHIM, self.files[SHIM], 0o755)
         if self.settings is not None and has_hook(self.settings):
-            atomic_write(self.root / SETTINGS, _settings_text(self.settings))
+            atomic_write(self.root / SETTINGS, settings_text(self.settings))
         for rel, text in self.files.items():
             if rel == SHIM:
                 continue
@@ -261,7 +262,7 @@ class Changes:
             else:
                 atomic_write(self.root / rel, text, 0o755 if rel in self.executable else None)
         if self.settings is not None and not has_hook(self.settings):  # removal: the hook goes before the shim,
-            atomic_write(self.root / SETTINGS, _settings_text(self.settings))  # an orphan shim is harmless
+            atomic_write(self.root / SETTINGS, settings_text(self.settings))  # an orphan shim is harmless
         if SHIM in self.files and self.files[SHIM] is None:
             (self.root / SHIM).unlink(missing_ok=True)
         if self.config_text is not None:

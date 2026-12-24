@@ -610,7 +610,9 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--claude", help="ruta de la CLI de Claude Code (por defecto MTH_CLAUDE, CLAUDE_CODE_EXECPATH o el PATH)")
     s.add_argument("--model", default="haiku", help="modelo barato de la prueba (por defecto haiku)")
     s.add_argument("--timeout", type=float, default=180.0, help="plazo en segundos (por defecto 180)")
-    s = sub.add_parser("github", help="aplica ajustes de merge y ruleset en GitHub")
+    s = sub.add_parser("github", help="aplica ajustes de merge y ruleset en GitHub", allow_abbrev=False)
+    s.add_argument("--unprotect-development", action="store_true",
+                   help="retira la protección de development del ruleset (pide confirmación a la persona)")
 
     s = sub.add_parser("doc", help="crea una spec o un ADR")
     s.add_argument("kind", choices=["spec", "adr"])
@@ -768,7 +770,7 @@ def _dispatch(args: argparse.Namespace) -> int:
     if c == "github":
         from . import setup
         ctx = _ctx(c)
-        setup.configure_github(ctx.root, ctx.cfg.main, ctx.cfg.development)
+        setup.configure_github(ctx.root, ctx.cfg.main, ctx.cfg.development, args.unprotect_development)
         return 0
     if c == "check-msg":
         return _cmd_check_msg(args)

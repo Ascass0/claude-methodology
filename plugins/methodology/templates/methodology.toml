@@ -1,6 +1,8 @@
 # claude-methodology · configuración del repositorio
 # Referencia completa: README de claude-methodology.
 version = 1
+# Modelo de ramas, planes y commits que sigue el repo; `mth update` avisa si es anterior al del plugin.
+flow_model = 2
 remote = "origin"
 # Forja del remoto: "github", "gitlab" o "none". Con "github", mth release y mth hotfix finish usan gh;
 # con "gitlab", glab (instalado y autenticado). mth integrate fusiona en local y solo les consulta la CI.
