@@ -12,7 +12,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "plugins" / "methodology" / "scripts"))
 
-from mthlib import plans  # noqa: E402
+from mthlib import planflow, plans  # noqa: E402
 from mthlib.errors import MthError  # noqa: E402
 
 HEADER = "# PLAN-0001 · Demo\n\n- Estado: {state}\n- Fecha: 2026-11-26\n- Acordado con: —\n- Refs: —\n- Rama: {branch}\n\n"
@@ -168,20 +168,20 @@ class FormatTests(TempDir):
 class CreateTests(TempDir):
     def test_numbers_follow_the_highest_and_never_overwrite(self):
         # verifies: SPEC-0023/AC-02
-        first = plans.create(self.dir, "uno", "Uno", date(2026, 11, 26))
+        first = plans.create(self.dir, "uno", "Uno", date(2026, 11, 26), template=planflow.SINGLE_TEMPLATE)
         self.assertEqual(first.name, "PLAN-0001-uno.md")
         self.assertIn("- Estado: borrador", first.read_text())
         self.write("PLAN-0007-viejo.md", "x")
-        self.assertEqual(plans.create(self.dir, "dos", "Dos").name, "PLAN-0008-dos.md")
+        self.assertEqual(plans.create(self.dir, "dos", "Dos", template=planflow.SINGLE_TEMPLATE).name, "PLAN-0008-dos.md")
         with self.assertRaises(MthError):
-            plans.create(self.dir, "Mal Slug", "x")
+            plans.create(self.dir, "Mal Slug", "x", template=planflow.SINGLE_TEMPLATE)
 
     def test_a_number_taken_in_the_meantime_moves_to_the_next(self):
         # verifies: SPEC-0023/AC-02
         # verifies: SPEC-0023/FM-04
         self.write("PLAN-0001-uno.md", text())
         with mock.patch.object(Path, "glob", return_value=iter([])):  # stale listing: another session wrote first
-            created = plans.create(self.dir, "uno", "Uno")
+            created = plans.create(self.dir, "uno", "Uno", template=planflow.SINGLE_TEMPLATE)
         self.assertEqual(created.name, "PLAN-0002-uno.md")
         self.assertTrue((self.dir / "PLAN-0001-uno.md").read_text().startswith("# PLAN-0001"))
 
@@ -190,9 +190,9 @@ class CreateTests(TempDir):
         # verifies: SPEC-0023/FM-12
         for title in ("a\n- Estado: en curso", "a\r- Rama: `feat/y`", "", "   ", "x" * (plans.MAX_TITLE + 1), "a\x00b"):
             with self.assertRaises(MthError, msg=repr(title)):
-                plans.create(self.dir, "demo", title)
+                plans.create(self.dir, "demo", title, template=planflow.SINGLE_TEMPLATE)
         self.assertEqual(list(self.dir.glob("PLAN-*")), [])
-        self.assertEqual(plans.parse(plans.create(self.dir, "demo", "Título válido").read_text(), self.dir / "PLAN-0001-demo.md").state, "borrador")
+        self.assertEqual(plans.parse(plans.create(self.dir, "demo", "Título válido", template=planflow.SINGLE_TEMPLATE).read_text(), self.dir / "PLAN-0001-demo.md").state, "borrador")
 
     def test_header_fields_are_read_only_from_the_header(self):
         # verifies: SPEC-0023/AC-02
@@ -202,7 +202,7 @@ class CreateTests(TempDir):
 
     def test_the_template_has_every_section_but_is_not_ready_to_agree(self):
         # verifies: SPEC-0023/AC-04
-        created = plans.create(self.dir, "uno", "Uno")
+        created = plans.create(self.dir, "uno", "Uno", template=planflow.SINGLE_TEMPLATE)
         problems = plans.check(created.read_text())
         self.assertTrue(problems)
         self.assertFalse([p for p in problems if "falta la sección" in p.message])
@@ -302,19 +302,19 @@ class GateTests(TempDir):
         # verifies: SPEC-0023/FM-01
         # verifies: SPEC-0023/FM-02
         with self.assertRaises(MthError) as ctx:
-            plans.for_start(self.dir, None, "feat")
+            plans.for_start(self.dir, None, "fix")
         self.assertIn("--plan", ctx.exception.message)
         self.assertIn("mth-plan", ctx.exception.hint)
         for state in ("borrador", "ejecutado", "abandonado"):
             self.write("PLAN-0001-demo.md", text(state))
             with self.assertRaises(MthError, msg=state) as ctx:
-                plans.for_start(self.dir, "PLAN-0001", "feat")
+                plans.for_start(self.dir, "PLAN-0001", "fix")
             self.assertIn(f"«{state}»", ctx.exception.message)
         for state in ("acordado", "en curso"):
             self.write("PLAN-0001-demo.md", text(state))
-            self.assertEqual(plans.for_start(self.dir, "PLAN-0001", "feat").name, "PLAN-0001-demo.md")
+            self.assertEqual(plans.for_start(self.dir, "PLAN-0001", "fix").name, "PLAN-0001-demo.md")
         with self.assertRaises(MthError):
-            plans.for_start(self.dir, "PLAN-0042", "feat")
+            plans.for_start(self.dir, "PLAN-0042", "fix")
 
     def test_integration_needs_a_running_plan_that_lists_the_branch(self):
         # verifies: SPEC-0023/AC-10
