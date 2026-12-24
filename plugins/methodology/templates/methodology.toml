@@ -2,10 +2,10 @@
 # Referencia completa: README de claude-methodology.
 version = 1
 remote = "origin"
-# Forja del remoto: "github", "gitlab" o "none". Con "github", mth integrate, mth release y
-# mth hotfix finish usan gh; con "gitlab", glab (instalado y autenticado). Con "none" hacen solo la parte
-# local y terminan con la lista de pasos manuales (el merge y la publicación los haces tú: mth no puede
-# comprobar la CI). Se deduce del remoto; un host autoalojado distinto se declara aquí.
+# Forja del remoto: "github", "gitlab" o "none". Con "github", mth release y mth hotfix finish usan gh;
+# con "gitlab", glab (instalado y autenticado). mth integrate fusiona en local y solo les consulta la CI.
+# Con "none" no se comprueba la CI y el paso a main termina con la lista de pasos manuales.
+# Se deduce del remoto; un host autoalojado distinto se declara aquí.
 forge = "github"
 
 [commands]

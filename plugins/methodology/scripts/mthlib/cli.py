@@ -688,7 +688,7 @@ def _parser() -> argparse.ArgumentParser:
 
     sub.add_parser("sync", help="integra la rama destino en la actual (merge)")
     sub.add_parser("ready", help="verifica el árbol de trabajo (revisión, tests, trazabilidad, secretos) antes de commitear")
-    s = sub.add_parser("integrate", help="integra la rama actual en su destino por PR")
+    s = sub.add_parser("integrate", help="integra la rama actual en su destino con un merge commit")
     s.add_argument("--title", required=True, help="cabecera Conventional Commits en inglés")
     s.add_argument("--summary")
     s.add_argument("--summary-file")

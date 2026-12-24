@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from .plangates import general_plan, integrated, plans_dir, require_objectives, traced
-from . import branches, changelog, commits, forge, globs, limits, planflow, plans, ready, releaseplan, review, reviewscope, secretgate, versions, work
+from . import branches, changelog, commits, forge, globs, integration, limits, planflow, plans, ready, releaseplan, review, reviewscope, secretgate, versions, work
 from .config import Config
 from .errors import MthError
 from .files import atomic_write
@@ -175,6 +175,11 @@ def _gate_secrets(ctx: Ctx, rev_range: str) -> None:
     elif mode == "block":
         secretgate.enforce(ctx.root, ctx.cfg["secrets"], rev_range)
         say("· Secretos: sin hallazgos nuevos")
+
+
+def _gate_secrets_text(ctx: Ctx, text: str) -> None:
+    if ctx.cfg["secrets"]["mode"] == "block":
+        secretgate.enforce_text(ctx.root, ctx.cfg["secrets"], text)
 
 
 def scan_secrets(ctx: Ctx, history: bool, accept: bool, staged: bool = False) -> None:
@@ -365,7 +370,7 @@ def _require_no_children(ctx: Ctx, branch: str) -> None:
 
 
 def _merge_message(title: str, number: int, head: str, base: str,
-                   found: list[tuple[str, str]], extra_refs: list[str]) -> tuple[str, str]:
+                   found: list[tuple[str, str]], extra_refs: list[str], report: str = "") -> tuple[str, str]:
     """Merge commit subject and body: English, descriptive, with references."""
     refs = list(dict.fromkeys([r for _, m in found for r in commits.refs_of(m)] + extra_refs))
     lines = [planflow.merge_line(head, base), "", "Commits:"]
@@ -374,8 +379,10 @@ def _merge_message(title: str, number: int, head: str, base: str,
         lines.append(f"- ... and {len(found) - _MAX_LISTED} more")
     if not found:
         lines.append("- none of its own (merges external history only)")
+    if report:
+        lines += ["", report.strip()]
     lines += ["", f"Refs: {', '.join(refs) if refs else commits.NO_REFS}"]
-    return f"{title} (#{number})", "\n".join(lines)
+    return (f"{title} (#{number})" if number else title), "\n".join(lines)
 
 
 def _cell(text: str) -> str:
@@ -383,8 +390,8 @@ def _cell(text: str) -> str:
     return " ".join(text.split()).replace("|", "\\|")
 
 
-def _pr_body(summary: str, refs: list[str], frag: changelog.Fragment | None,
-             tests: str, reviews: dict[str, dict]) -> str:
+def _integration_report(summary: str, refs: list[str], frag: changelog.Fragment | None,
+                        tests: str, reviews: dict[str, dict]) -> str:
     parts = ["## Resumen", summary.strip(), "", "## Referencias",
              ", ".join(refs) if refs else "—", ""]
     if frag:
@@ -590,8 +597,13 @@ def sync(ctx: Ctx) -> None:
 
 # -- integrate ----------------------------------------------------------------
 def integrate(ctx: Ctx, title: str, summary: str) -> None:
-    """Merge the current work branch into its target through a PR."""
+    """Merge the current work branch into its target with a local merge commit and push it (SPEC-0039).
+
+    Raises:
+        MthError: A gate fails, or the merge or the push is refused; the remote target is not changed.
+    """
     g, cfg = ctx.git, ctx.cfg
+    integration.resume_interrupted(ctx)
     branch = g.current_branch()
     info = branches.parse(branch, cfg)
     if info is None:
@@ -606,12 +618,10 @@ def integrate(ctx: Ctx, title: str, summary: str) -> None:
     g.fetch()
     if not g.remote_has(target):
         raise MthError(f"La rama destino {target} no existe en {g.remote}.")
-    if g.remote_has(branch) and g.is_ancestor(g.remote_ref(branch), g.remote_ref(target)) \
-            and g.sha("HEAD") == g.sha(g.remote_ref(branch)) and g.sha("HEAD") != g.sha(g.remote_ref(target)):
+    if integration.is_merged(ctx, g.sha("HEAD"), target):  # the remote branch may be gone already
         say(f"· {branch} ya está integrada en {target}: se completa la limpieza")
         _finish_integration(ctx, branch, target)
         return
-    hub = ctx.ready_forge()  # before any gate or push
     _require_synced(ctx, target)
     if not info.is_child:
         _require_no_children(ctx, branch)
@@ -633,19 +643,17 @@ def integrate(ctx: Ctx, title: str, summary: str) -> None:
     require_objectives(ctx, info, branch)
     ready.require_traced(g, ctx.tracer, branch, committed)  # SPEC-0038/AC-04: integrate exactly what was verified
 
+    if target == cfg.development:
+        integration.require_green_ci(ctx, branch, info.kind == "fix" and not info.is_child)
     g.push(branch)
     refs = list(dict.fromkeys((frag.refs if frag else []) + [r for _, m in found for r in commits.refs_of(m)]))
-    if hub is None:  # SPEC-0016: the forge part is manual; never merge without checking the CI
-        _integrate_manual(ctx, branch, target, title, _pr_body(summary, refs, frag, tests, reviews),
-                          _merge_message(title, 0, branch, target, found, frag.refs if frag else [])[1])
-        return
-    number = hub.ensure_pr(branch, target, title, _pr_body(summary, refs, frag, tests, reviews))
-    hub.wait_checks(number, cfg["ci"]["required"])
-    subject, body = _merge_message(title, number, branch, target, found, frag.refs if frag else [])
-    hub.merge(number, subject, body)
-    ctx.tracer.event("integrate", branch=branch, target=target, pr=number)
-    _finish_integration(ctx, branch, target)
-    say(f"✓ {branch} integrada en {target} (PR #{number}); rama borrada, historia conservada")
+    report = _integration_report(summary, refs, frag, tests, reviews)
+    subject, body = _merge_message(title, 0, branch, target, found, frag.refs if frag else [], report)
+    message = f"{subject}\n\n{body}\n"
+    _gate_secrets_text(ctx, message)  # free text and reviewers' words: no range scan sees a message
+    integration.merge_branch(ctx, branch, target, message)
+    ctx.tracer.event("integrate", branch=branch, target=target, sha=g.sha(target))
+    say(f"✓ {branch} integrada en {target}; rama borrada, historia conservada")
 
 
 def _write_request(ctx: Ctx, name: str, text: str) -> Path:
@@ -655,22 +663,12 @@ def _write_request(ctx: Ctx, name: str, text: str) -> Path:
     return path.relative_to(ctx.root)
 
 
-def _integrate_manual(ctx: Ctx, branch: str, target: str, title: str, body: str, merge_body: str) -> None:
-    """Local part of an integration when the forge is not driven by gh or glab: prepare the merge request, never merge."""
-    cfg = ctx.cfg
-    path = _write_request(ctx, branch, f"# {title}\n\n{body}\n## Mensaje del merge commit\n\n```\n{title}\n\n{merge_body}\n```\n")
-    ctx.tracer.event("integrate.manual", branch=branch, target=target, forge=cfg.forge)
-    say(f"✓ Gates locales superados y {branch} subida; no se fusiona (forge = {cfg.forge}, mth no puede comprobar la CI).")
-    say("Pasos manuales:")
-    say(f"  1. Abre un MR {branch} → {target} con el título y la descripción de {path}.")
-    say("  2. Espera a que la CI esté en verde.")
-    say("  3. Fusiona con merge commit (sin squash ni rebase), usando el mensaje del final de ese fichero.")
-    say(f"  4. Vuelve a ejecutar `mth integrate` con los mismos argumentos: detecta el merge y limpia {branch}.")
-
-
 def _finish_integration(ctx: Ctx, branch: str, target: str) -> None:
     g = ctx.git
     g.fetch()
+    if g.remote_has(branch) and not g.is_ancestor(g.remote_ref(branch), g.remote_ref(target)):
+        raise MthError(f"{g.remote}/{branch} tiene commits que no están en {target}: no se borra.",
+                       hint="Actualiza tu copia de la rama e intégralos, o llévalos a otra rama.")
     g.checkout_synced(target)
     g.delete_branch(branch)
 
@@ -709,6 +707,11 @@ def _apply_release(ctx: Ctx, version: str, fragments: list[changelog.Fragment]) 
         Path(fh.name).unlink(missing_ok=True)
 
 
+def _merge_back(ctx: Ctx, tag: str) -> None:
+    title = f"chore(release): merge {tag} into {ctx.cfg.development}"
+    integration.merge_back(ctx, tag, f"{title}\n\nMerge {ctx.cfg.main} into {ctx.cfg.development} after {tag}.\n\nRefs: {commits.NO_REFS}\n")
+
+
 def _publish(ctx: Ctx, hub: forge.Forge, head: str, version: str, found: list[tuple[str, str]]) -> None:
     """head → main (merge commit), tag, forge release, head → development, delete head."""
     g, cfg = ctx.git, ctx.cfg
@@ -732,12 +735,7 @@ def _publish(ctx: Ctx, hub: forge.Forge, head: str, version: str, found: list[tu
 
     # main ⊆ development: development always contains every tagged release.
     if not g.is_ancestor(g.remote_ref(cfg.main), g.remote_ref(cfg.development)):
-        back_title = f"chore(release): merge {tag} into {cfg.development}"
-        number = hub.ensure_pr(cfg.main, cfg.development, back_title,
-                               f"Integra {tag} de {cfg.main} en {cfg.development}.\n")
-        hub.wait_checks(number, cfg["ci"]["required"])
-        hub.merge(number, f"{back_title} (#{number})",
-                  f"Merge {cfg.main} into {cfg.development} after {tag}.\n\nRefs: {commits.NO_REFS}")
+        _merge_back(ctx, tag)
     g.fetch()
     g.checkout_synced(cfg.development)
     g.delete_branch(head)
@@ -786,6 +784,8 @@ def _release_manual(ctx: Ctx, head: str, version: str) -> None:
     path = _write_request(ctx, f"release-v{version}", f"# chore(release): {tag}\n\n## Versión {tag}\n\n{notes}\n")
     merged = not on_remote or g.is_ancestor(g.remote_ref(head), g.remote_ref(main))
     tagged = _tag_on_main(g, tag, main)
+    if merged and tagged and not g.is_ancestor(g.remote_ref(main), g.remote_ref(cfg.development)):
+        _merge_back(ctx, tag)
     back = merged and g.is_ancestor(g.remote_ref(main), g.remote_ref(cfg.development))
     ctx.tracer.event("release.manual", version=version, head=head, forge=cfg.forge, merged=merged, tagged=tagged, back=back)
     if merged and tagged and back:
@@ -802,7 +802,7 @@ def _release_manual(ctx: Ctx, head: str, version: str) -> None:
     say(f"  {mark(merged)} 1. Abre un MR {head} → {main} (título y notas en {path}), espera a la CI y fusiona con merge commit.")
     say(f"  {mark(tagged)} 2. Etiqueta {main}: `{command}`.")
     say(f"  · 3. Publica la release {tag} en la forja con las notas de {path} (mth no puede comprobarlo).")
-    say(f"  {mark(back)} 4. Abre un MR {main} → {cfg.development} y fusiona con merge commit.")
+    say(f"  {mark(back)} 4. La vuelta a {cfg.development} la hace `mth release` al repetirlo, sin MR.")
     say("Si tu forja borra la rama de origen al fusionar, no importa: `mth release` retoma desde "
         f"{main}. Cuando acabes, vuelve a ejecutarlo: marca lo que git confirma y limpia.")
 
@@ -906,7 +906,7 @@ def hotfix_finish(ctx: Ctx) -> None:
         raise MthError("`mth hotfix finish` se ejecuta desde una rama hotfix de primer nivel.")
     if not forge.automated(cfg.forge):
         raise MthError(f"`mth hotfix finish` no está soportado con forge = {cfg.forge}.",
-                       hint="Cierra el hotfix a mano (MR a main, etiqueta y MR de vuelta a development) o usa forge = github o gitlab.")
+                       hint="Cierra el hotfix a mano (MR a main y etiqueta, y después lleva main a development) o usa forge = github o gitlab.")
     g.require_clean()
     hub = ctx.forge_client()  # before any gate, push or commit (SPEC-0034/AC-02)
     g.fetch()

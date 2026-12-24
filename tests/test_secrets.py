@@ -240,8 +240,9 @@ class GateTests(unittest.TestCase):
         # verifies: SPEC-0022/AC-07
         self.with_tool()
         self.mth("integrate", "--title", "chore(methodology): adopt", "--summary", "Adopción.")
-        self.assertEqual(len(self.calls()), 1)
+        self.assertEqual(len(self.calls()), 2)  # the range and then the merge message (SPEC-0039/AC-13)
         self.assertTrue([a for a in self.calls()[0] if a.startswith("--log-opts=") and a.endswith("origin/development..HEAD")])
+        self.assertEqual(self.calls()[1][0], "dir")
         self.feature_commit()
         self.env["FAKE_GITLEAKS_MODE"] = "leak"
         out = self.mth("integrate", "--title", "chore(x): add x", "--summary", "x", ok=False)

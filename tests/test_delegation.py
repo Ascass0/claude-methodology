@@ -782,7 +782,7 @@ class ReviewReportTests(RepoTestCase):
     def test_a_summary_pipe_cannot_break_the_pr_table(self):
         # verifies: SPEC-0013/AC-12
         from mthlib import flow
-        body = flow._pr_body("r", [], None, "ok", {"verificador": {"blocking": 0, "summary": "a | b\nc"}})
+        body = flow._integration_report("r", [], None, "ok", {"verificador": {"blocking": 0, "summary": "a | b\nc"}})
         self.assertIn("| verificador | 0 | a \\| b c |", body)
 
     def test_a_store_entry_of_the_wrong_shape_is_a_clear_store_error(self):

@@ -6,10 +6,24 @@ import os
 import re
 import subprocess
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Iterator
 
 from .errors import MthError
 from .proc import run
+
+
+@contextmanager
+def _message_file(message: str) -> Iterator[str]:
+    """Path of a temporary file holding ``message``, so that any text is safe to hand to git; removed afterwards."""
+    fh = tempfile.NamedTemporaryFile("w", delete=False, encoding="utf-8")
+    try:
+        with fh:
+            fh.write(message)
+        yield fh.name
+    finally:
+        Path(fh.name).unlink(missing_ok=True)
 
 
 class Git:
@@ -43,8 +57,8 @@ class Git:
     def ok(self, *args: str) -> bool:
         return run(["git", *args], cwd=self.root, check=False).returncode == 0
 
-    def try_run(self, *args: str):
-        return run(["git", *args], cwd=self.root, check=False)
+    def try_run(self, *args: str, timeout: float | None = None):
+        return run(["git", *args], cwd=self.root, check=False, timeout=timeout)
 
     # -- queries ------------------------------------------------------------
     def git_dir(self) -> Path:
@@ -71,15 +85,31 @@ class Git:
         """Commits on HEAD that ``base`` does not have."""
         return int(self.out("rev-list", "--count", f"{base}..HEAD").strip())
 
+    def parents(self, ref: str) -> list[str]:
+        """Parent commits of ``ref``, first parent first."""
+        return self.out("rev-list", "--parents", "-n", "1", ref).split()[1:]
+
+    def merge_no_ff(self, source: str, message: str):
+        """``git merge --no-ff`` of ``source`` with ``message``; the finished process, whatever its result.
+
+        The hooks are skipped: mth built and validated the message and every gate already ran.
+        """
+        with _message_file(message) as path:
+            return self.try_run("merge", "--no-ff", "--no-verify", "--cleanup=whitespace", "-F", path, source)
+
+    def merged_tree(self, ours: str, theirs: str) -> str | None:
+        """Tree of the automatic merge of two commits; ``None`` if they conflict or git cannot tell (< 2.38)."""
+        proc = self.try_run("merge-tree", "--write-tree", ours, theirs)
+        return proc.stdout.split()[0] if proc.returncode == 0 else None
+
+    def message_of(self, ref: str) -> str:
+        """Full message of the commit ``ref``."""
+        return self.out("log", "-1", "--format=%B", ref)
+
     def commit_message(self, message: str) -> None:
-        """Commit the staged changes with ``message`` (written to a file so any text is safe)."""
-        fh = tempfile.NamedTemporaryFile("w", delete=False, encoding="utf-8")
-        try:
-            with fh:
-                fh.write(message)
-            self.out("commit", "-F", fh.name)
-        finally:
-            Path(fh.name).unlink(missing_ok=True)
+        """Commit the staged changes with ``message``."""
+        with _message_file(message) as path:
+            self.out("commit", "-F", path)
 
     def require_clean(self) -> None:
         if not self.is_clean():

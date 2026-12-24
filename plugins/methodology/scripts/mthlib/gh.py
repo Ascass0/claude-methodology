@@ -13,10 +13,10 @@ from .errors import MthError
 from .log import say, warn
 from .proc import run
 
-# Checks can take a few seconds to register after a push (race window).
-_POLL_SECONDS = forge.env_number("MTH_CI_POLL_SECONDS", "10")
-_POLL_ATTEMPTS = int(forge.env_number("MTH_CI_POLL_ATTEMPTS", "6", int))
+# What `gh pr checks` says while none has registered yet (race window after a push).
 _NO_CHECKS = "no checks reported"
+
+_API_TIMEOUT = 60  # seconds for one question to the API
 
 
 class GitHub:
@@ -80,7 +80,7 @@ class GitHub:
         Raises:
             MthError: Failing checks, or no checks while ``required``.
         """
-        for attempt in range(_POLL_ATTEMPTS):
+        for attempt in range(forge.POLL_ATTEMPTS):
             proc = self._gh_repo("pr", "checks", str(number), "--watch", "--fail-fast", check=False)
             text = (proc.stdout + proc.stderr).lower()
             if _NO_CHECKS not in text:
@@ -89,12 +89,41 @@ class GitHub:
                                    hint=(proc.stdout or proc.stderr).strip()[-1500:])
                 say(f"· CI en verde en el PR #{number}")
                 return
-            if attempt < _POLL_ATTEMPTS - 1:
-                time.sleep(_POLL_SECONDS)
+            if attempt < forge.POLL_ATTEMPTS - 1:
+                time.sleep(forge.POLL_SECONDS)
         if required:
             raise MthError(f"El PR #{number} no tiene checks de CI y ci.required = true.",
                            hint="Configura CI en el repo o pon ci.required = false de forma explícita.")
         warn(f"El PR #{number} no tiene CI; se continúa porque ci.required = false.")
+
+    def ci_state(self, sha: str) -> str:
+        """``green``, ``red``, ``pending``, ``none`` or ``unknown`` from the check runs and statuses of ``sha``.
+
+        Raises:
+            MthError: GitHub cannot be asked, or its answer cannot be read.
+        """
+        answers = []
+        for path in ("check-runs?per_page=100", "status"):
+            proc = self.api("GET", f"repos/{{owner}}/{{repo}}/commits/{sha}/{path}", check=False, timeout=_API_TIMEOUT)
+            try:
+                answer = json.loads(proc.stdout) if proc.returncode == 0 else None
+            except ValueError:
+                answer = None
+            if not isinstance(answer, dict):
+                raise MthError("gh api no devolvió el estado de la CI.", hint=(proc.stderr or proc.stdout).strip()[-300:])
+            answers.append(answer)
+        runs, status = answers[0].get("check_runs") or [], answers[1]
+        legacy = status.get("state") if status.get("total_count") else None
+        results = {r.get("conclusion") for r in runs if r.get("status") == "completed"}
+        if results & {"failure", "timed_out", "action_required", "startup_failure"} or legacy in ("failure", "error"):
+            return "red"
+        if (answers[0].get("total_count") or 0) > len(runs):  # runs not read could be red: never call that green
+            return "unknown"
+        if any(r.get("status") != "completed" for r in runs) or legacy == "pending":
+            return "pending"
+        if not runs and legacy is None:
+            return "none"
+        return "green" if results <= {"success", "neutral", "skipped"} else "unknown"
 
     def merge(self, number: int, subject: str, body: str) -> None:
         """Merge with a merge commit (history of the branch is preserved)."""
@@ -113,11 +142,12 @@ class GitHub:
             os.unlink(notes_file)
         say(f"· Release de GitHub {tag} publicada")
 
-    def api(self, method: str, path: str, payload: dict | None = None, check: bool = True):
+    def api(self, method: str, path: str, payload: dict | None = None, check: bool = True,
+            timeout: float | None = None):
         if self.repo:
             path = path.replace("{owner}/{repo}", self.repo)
         args = ["api", "-X", method, path, "-H", "Accept: application/vnd.github+json"]
         if payload is not None:
             args += ["--input", "-"]
-        return run(["gh", *args], cwd=self.root, check=check,
+        return run(["gh", *args], cwd=self.root, check=check, timeout=timeout,
                    input_text=json.dumps(payload) if payload is not None else None)

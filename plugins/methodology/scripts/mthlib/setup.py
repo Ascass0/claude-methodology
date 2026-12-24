@@ -487,7 +487,7 @@ def doctor(start: Path) -> int:
     elif cfg.forge == forge.GITLAB:
         report(_glab_ready(git), "glab instalado y autenticado")
     else:
-        report(True, f"forge = {cfg.forge}: mth integrate y mth release hacen solo la parte local")
+        report(True, f"forge = {cfg.forge}: sin CI que comprobar; publicar en main es manual")
     try:
         status = install_hook(git, cfg["hooks"]["commit_msg"])
         report(status != "foreign", f"Hook commit-msg: {status}")

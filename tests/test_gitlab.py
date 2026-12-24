@@ -71,6 +71,11 @@ class GitLabCase(unittest.TestCase):
     def integrate(self, ok=True) -> str:
         return self.mth("integrate", "--title", "chore: tidy up", "--summary", "Orden.", ok=ok)
 
+    def publish(self, ok=True) -> str:
+        if not (self.work / "changes/feat-widget.md").exists() and not self.glab()["mrs"]:
+            self.prepare_fragment()
+        return self.mth("release", ok=ok)
+
     def prepare_fragment(self) -> None:
         test_mth._write(self.work / "changes/feat-widget.md", "---\nbump: minor\nrefs:\n---\n### Añadido\n- Widget.\n")
         self.git("add", "-A")
@@ -79,79 +84,90 @@ class GitLabCase(unittest.TestCase):
 
 
 class GitLabFlowTests(GitLabCase):
-    def test_integrate_merges_through_glab_with_a_merge_commit(self):
-        # verifies: SPEC-0034/AC-01
-        # verifies: SPEC-0034/AC-04
-        # verifies: SPEC-0034/AC-08
+    def test_integrate_merges_locally_without_a_merge_request(self):
+        # verifies: SPEC-0039/AC-01
         self.chore()
         out = self.integrate()
         self.assertFalse(self.gh_calls.exists())
         self.assertIn("integrada en development", out)
         self.assertEqual(self.parents("origin/development"), 2)
         self.assertEqual(self.git("branch", "--list", "chore/tidy"), "")
+        self.assertEqual(self.glab()["mrs"], [])
+
+    def test_a_red_pipeline_of_development_blocks_the_integration(self):
+        # verifies: SPEC-0039/AC-05
+        self.chore()
+        before = self.git("rev-parse", "origin/development")
+        self.env["FAKE_GLAB_BRANCH_CI"] = "failed"
+        self.integrate(ok=False)
+        self.assertEqual(self.git("rev-parse", "origin/development"), before)
+
+    def test_release_merges_through_glab_with_a_merge_commit(self):
+        # verifies: SPEC-0034/AC-01
+        # verifies: SPEC-0034/AC-04
+        # verifies: SPEC-0034/AC-08
+        self.publish()
+        self.assertFalse(self.gh_calls.exists())
+        self.assertEqual(self.parents("origin/main"), 2)
         state = self.glab()
         self.assertEqual([m["state"] for m in state["mrs"]], ["merged"])
         self.assertIn("PUT merge_requests/1/merge", state["calls"])
 
     def test_an_open_merge_request_is_reused(self):
         # verifies: SPEC-0034/AC-04
-        self.chore()
         self.env["FAKE_GLAB_PIPELINE"] = "running"
-        self.integrate(ok=False)
+        self.publish(ok=False)
         self.env["FAKE_GLAB_PIPELINE"] = "success"
-        self.integrate()
+        self.publish()
         self.assertEqual(len(self.glab()["mrs"]), 1)
 
     def test_a_red_pipeline_never_merges(self):
         # verifies: SPEC-0034/AC-05
-        self.chore()
-        before = self.git("rev-parse", "origin/development")
+        self.prepare_fragment()
+        before = self.git("rev-parse", "origin/main")
         for status in ("failed", "canceled", "skipped"):
             with self.subTest(status=status):
                 self.env["FAKE_GLAB_PIPELINE"] = status
-                self.assertIn(status, self.integrate(ok=False))
-                self.assertEqual(self.git("rev-parse", "origin/development"), before)
+                self.assertIn(status, self.publish(ok=False))
+                self.assertEqual(self.git("rev-parse", "origin/main"), before)
         self.assertNotIn("PUT merge_requests/1/merge", self.glab()["calls"])
 
     def test_no_pipeline_fails_with_ci_required(self):
         # verifies: SPEC-0034/AC-06
         self.set_config("required = false", "required = true")
-        self.chore()
         self.env["FAKE_GLAB_PIPELINE"] = "none"
-        before = self.git("rev-parse", "origin/development")
-        self.assertIn("ci.required = true", self.integrate(ok=False))
-        self.assertEqual(self.git("rev-parse", "origin/development"), before)
+        self.prepare_fragment()
+        before = self.git("rev-parse", "origin/main")
+        self.assertIn("ci.required = true", self.publish(ok=False))
+        self.assertEqual(self.git("rev-parse", "origin/main"), before)
         self.assertNotIn("PUT merge_requests/1/merge", self.glab()["calls"])
 
     def test_no_pipeline_continues_without_ci_required(self):
         # verifies: SPEC-0034/AC-06
-        self.chore()
         self.env["FAKE_GLAB_PIPELINE"] = "none"
-        self.assertIn("no tiene pipeline", self.integrate())
-        self.assertEqual(self.parents("origin/development"), 2)
+        self.assertIn("no tiene pipeline", self.publish())
+        self.assertEqual(self.parents("origin/main"), 2)
 
     def test_the_project_must_use_merge_commits_and_require_the_pipeline(self):
         # verifies: SPEC-0034/AC-07
-        self.chore()
-        before = self.git("rev-parse", "origin/development")
+        self.prepare_fragment()
+        before = self.git("rev-parse", "origin/main")
         self.env["FAKE_GLAB_MERGE_METHOD"] = "ff"
-        self.assertIn("Merge method", self.integrate(ok=False))
+        self.assertIn("Merge method", self.publish(ok=False))
         self.env["FAKE_GLAB_MERGE_METHOD"] = "merge"
         self.env["FAKE_GLAB_REQUIRE_PIPELINE"] = "no"
-        self.assertIn("Pipelines must succeed", self.integrate(ok=False))
-        self.assertEqual(self.git("rev-parse", "origin/development"), before)
+        self.assertIn("Pipelines must succeed", self.publish(ok=False))
+        self.assertEqual(self.git("rev-parse", "origin/main"), before)
 
     def test_without_a_usable_glab_nothing_is_modified(self):
         # verifies: SPEC-0034/AC-02
-        self.chore()
+        self.prepare_fragment()
         status, head = self.git("status", "--porcelain"), self.git("rev-parse", "HEAD")
         self.env["FAKE_GLAB_AUTH"] = "no"
-        out = self.integrate(ok=False)
-        self.assertIn("glab auth login --hostname gitlab.com", out)
+        self.assertIn("glab auth login --hostname gitlab.com", self.publish(ok=False))
         self.assertEqual(self.glab()["mrs"], [])
-        self.assertNotIn("chore/tidy", self.git("branch", "-r", "--contains", "HEAD"))  # the commit was not pushed
         (self.tmp / "bin" / "glab").unlink()
-        self.assertIn("glab", self.integrate(ok=False))
+        self.assertIn("glab", self.publish(ok=False))
         self.assertEqual((self.git("status", "--porcelain"), self.git("rev-parse", "HEAD")), (status, head))
 
     def test_release_and_hotfix_finish_also_need_a_usable_glab(self):
@@ -169,17 +185,16 @@ class GitLabFlowTests(GitLabCase):
     def test_an_old_or_unreadable_glab_is_refused(self):
         # verifies: SPEC-0034/AC-02
         # verifies: SPEC-0034/FM-13
-        self.chore()
+        self.prepare_fragment()
         for version, said in (("1.39.9", "1.40.0"), ("dev", "sin versión legible")):
             with self.subTest(version=version):
                 self.env["FAKE_GLAB_VERSION"] = version
-                self.assertIn(said, self.integrate(ok=False))
+                self.assertIn(said, self.publish(ok=False))
                 self.assertEqual(self.glab()["mrs"], [])
 
     def test_the_merge_is_bound_to_the_commit_whose_pipeline_passed(self):
         # verifies: SPEC-0034/AC-08
-        self.chore()
-        self.integrate()
+        self.publish()
         calls = [c for c in self.glab()["calls"] if c.startswith("PUT")]
         self.assertEqual(len(calls), 1)
         client = GitLab(Path("."), GITLAB)
@@ -191,9 +206,9 @@ class GitLabFlowTests(GitLabCase):
 
     def test_a_slow_pipeline_stops_the_run_without_merging(self):
         # verifies: SPEC-0034/AC-05
-        self.chore()
+        self.prepare_fragment()
         self.env["FAKE_GLAB_PIPELINE"] = "running"
-        self.assertIn("sigue en running", self.integrate(ok=False))
+        self.assertIn("sigue en running", self.publish(ok=False))
         self.assertNotIn("PUT merge_requests/1/merge", self.glab()["calls"])
 
     def test_the_gitlab_release_is_only_published_when_configured(self):
@@ -207,9 +222,9 @@ class GitLabFlowTests(GitLabCase):
 
     def test_errors_never_show_a_token(self):
         # verifies: SPEC-0034/AC-14
-        self.chore()
+        self.prepare_fragment()
         self.env["FAKE_GLAB_FAIL"] = "merge_requests"
-        out = self.integrate(ok=False)
+        out = self.publish(ok=False)
         self.assertNotIn("glpat-", out)
         self.assertNotIn("SECRET" + "1" * 12, out)
 
