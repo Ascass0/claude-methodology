@@ -50,6 +50,8 @@
 | FM-02 | Otra hija antes de integrar la de documentación | No se crea la rama | AC-04 |
 | FM-03 | Fase prevista sin integrar al cerrar la padre | No se integra la padre; lista las fases | AC-06 |
 | FM-04 | Plan ilegible o mayor que el límite | Falla cerrado nombrando el fichero | AC-09 |
+| FM-05 | Tabla de fases estropeada después de acordar el plan | No se crea la hija, ni se commitea ni integra la padre | AC-03, AC-06 |
+| FM-06 | Ningún plan en curso lista la feature | No se crea la hija ni se commitea en la padre | AC-03, AC-11 |
 
 ## Criterios de aceptación
 
