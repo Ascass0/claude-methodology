@@ -29,7 +29,8 @@ def _tail(text: str) -> str:
 
 
 def run(args: list[str], cwd: Path | None = None, check: bool = True,
-        input_text: str | None = None, timeout: float | None = None) -> subprocess.CompletedProcess:
+        input_text: str | None = None, timeout: float | None = None,
+        env: dict[str, str] | None = None) -> subprocess.CompletedProcess:
     """Run a command capturing its output.
 
     Args:
@@ -38,13 +39,14 @@ def run(args: list[str], cwd: Path | None = None, check: bool = True,
         check: Raise on non-zero exit.
         input_text: Data sent to stdin.
         timeout: Seconds before the command is killed (None: no limit).
+        env: Full environment of the command (None: inherited).
 
     Raises:
         MthError: The executable is missing, it timed out, or it failed and ``check`` is true.
     """
     try:
         proc = subprocess.run(args, cwd=cwd, input=input_text,
-                              capture_output=True, text=True, timeout=timeout)
+                              capture_output=True, text=True, timeout=timeout, env=env)
     except subprocess.TimeoutExpired as exc:
         raise CommandTimeout(f"'{' '.join(args)}' no respondió en {timeout} s.") from exc
     except FileNotFoundError as exc:

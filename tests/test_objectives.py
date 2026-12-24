@@ -69,6 +69,7 @@ class FlowTests(unittest.TestCase):
     tearDown = gate.GateFlowTests.tearDown
     git = gate.GateFlowTests.git
     mth = gate.GateFlowTests.mth
+    mark_verified = gate.GateFlowTests.mark_verified
     general_plan = gate.GateFlowTests.general_plan
 
     def setUp(self):

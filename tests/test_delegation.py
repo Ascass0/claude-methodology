@@ -384,8 +384,9 @@ class WaveVerifyTests(RepoTestCase):
 
 class ReviewReportTests(RepoTestCase):
     def recorded(self) -> dict:
-        from mthlib import review
-        sha = self.git("rev-parse", "HEAD").strip()
+        from mthlib import ready, review
+        from mthlib.git import Git
+        sha = ready.tree(Git(self.work))  # records are of the working tree (SPEC-0038)
         return review.results(self.work / ".git", "feat/demo", sha)
 
     @property
@@ -400,7 +401,12 @@ class ReviewReportTests(RepoTestCase):
         return str(path)
 
     def record(self, report, ok):
-        return self.mth("review", "record", "verificador", "--report", report, "--summary", "s", ok=ok)
+        return self.mth("review", "record", "verificador", "--report", report, "--summary", "s", "--tree", self.tree(), ok=ok)
+
+    def tree(self) -> str:
+        from mthlib import ready
+        from mthlib.git import Git
+        return ready.tree(Git(self.work))
 
     def test_blocking_count_is_computed_from_the_findings(self):
         # verifies: SPEC-0013/AC-01
@@ -483,7 +489,7 @@ class ReviewReportTests(RepoTestCase):
         report = self.inbox / "r.txt"
         report.write_bytes(body.encode())
         self.record(str(report), ok=True)
-        sha = self.git("rev-parse", "HEAD").strip()
+        sha = self.git("rev-parse", "HEAD^{tree}").strip()
         entry = self.recorded()["verificador"]
         archived = self.work / ".work" / "reviews" / f"{sha}-verificador-1.md"
         self.assertEqual(archived.read_bytes(), body.encode())
@@ -509,15 +515,15 @@ class ReviewReportTests(RepoTestCase):
         entry = self.recorded()["verificador"]
         self.assertEqual((entry["status"], entry["attempts"], entry["blocking"]), ("ok", 3, 0))
         self.assertEqual(entry["failures"], 0)
-        self.git("commit", "--allow-empty", "-q", "-m", "chore: next\n\nRefs: n/a")
-        self.assertNotIn("verificador", self.recorded())  # a new SHA starts from zero
+        (self.work / "next.txt").write_text("x")
+        self.assertNotIn("verificador", self.recorded())  # new content starts from zero
 
     def test_integration_tells_a_failed_review_from_a_missing_one(self):
         # verifies: SPEC-0013/AC-07
         from mthlib import review
         from mthlib.errors import MthError
         self.record(self.report_file("bad.txt", "HALLAZGOS\nninguno\nBLOQUEANTES: 1\n"), ok=False)
-        sha = self.git("rev-parse", "HEAD").strip()
+        sha = self.git("rev-parse", "HEAD^{tree}").strip()
         with self.assertRaises(MthError) as ctx:
             review.check(self.work / ".git", "feat/demo", sha, ["verificador"])
         self.assertIn("Revisión fallida", ctx.exception.message)
@@ -536,7 +542,7 @@ class ReviewReportTests(RepoTestCase):
 
     def test_a_report_already_in_the_archive_is_not_copied(self):
         # verifies: SPEC-0013/AC-05
-        sha = self.git("rev-parse", "HEAD").strip()
+        sha = self.git("rev-parse", "HEAD^{tree}").strip()
         folder = self.work / ".work" / "reviews"
         folder.mkdir(parents=True)
         own = folder / f"{sha}-verificador-1.md"
@@ -558,9 +564,10 @@ class ReviewReportTests(RepoTestCase):
         with mock.patch.object(branches, "parse", return_value=info), \
                 mock.patch.object(flow, "required_reviewers", return_value=["verificador"]), \
                 mock.patch.object(flow, "branch_fingerprint", return_value=(None, None)), \
-                mock.patch.object(cli, "_ctx") as ctx, mock.patch("builtins.print") as shown:
+                mock.patch.object(cli, "_ctx") as ctx, mock.patch("builtins.print") as shown, \
+                mock.patch("mthlib.ready.tree") as tree:
             ctx.return_value.git.current_branch.return_value = "feat/demo"
-            ctx.return_value.git.sha.return_value = self.git("rev-parse", "HEAD").strip()
+            tree.return_value = self.git("rev-parse", "HEAD^{tree}").strip()
             ctx.return_value.git.git_dir.return_value = self.work / ".git"
             ctx.return_value.cfg = {"review": {"agents": ["verificador"]}}
             cli._cmd_review(mock.Mock(action="status", agent=None))
@@ -649,7 +656,7 @@ class ReviewReportTests(RepoTestCase):
         from concurrent.futures import ThreadPoolExecutor
 
         from mthlib import review
-        sha = self.git("rev-parse", "HEAD").strip()
+        sha = self.git("rev-parse", "HEAD^{tree}").strip()
         good = Path(self.report_file("good.txt", "HALLAZGOS\nninguno\nBLOQUEANTES: 0\n"))
         agents = [f"agente-{i}" for i in range(12)]
         with ThreadPoolExecutor(max_workers=12) as pool:
@@ -662,8 +669,9 @@ class ReviewReportTests(RepoTestCase):
         report = self.report_file("good.txt", "HALLAZGOS\nninguno\nBLOQUEANTES: 0\n")
         agents = [f"agente-{i}" for i in range(4)]
         self.write(".claude/methodology.toml", f'version = 1\n[commands]\ntest = ""\n[review]\nagents = {json.dumps(agents)}\n')
+        tree = self.tree()
         procs = [subprocess.Popen([sys.executable, str(MTH), "review", "record", a, "--report", report,
-                                   "--summary", "s"], cwd=self.work, env=self.env,
+                                   "--summary", "s", "--tree", tree], cwd=self.work, env=self.env,
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT) for a in agents]
         self.assertEqual([p.wait() for p in procs], [0] * len(agents))
         for p in procs:
@@ -679,7 +687,7 @@ class ReviewReportTests(RepoTestCase):
         # verifies: SPEC-0013/AC-14
         from mthlib import review
         from mthlib.errors import MthError
-        sha = self.git("rev-parse", "HEAD").strip()
+        sha = self.git("rev-parse", "HEAD^{tree}").strip()
         git_dir, folder = self.work / ".git", self.work / ".work" / "reviews"
         good = Path(self.report_file("good.txt", "HALLAZGOS\nninguno\nBLOQUEANTES: 0\n"))
 
@@ -752,12 +760,11 @@ class ReviewReportTests(RepoTestCase):
         ctx = mock.Mock()
         ctx.cfg = {"review": {"agents": ["verificador"], "required_for": ["feat"]}}
         ctx.git.git_dir.return_value = self.work / ".git"
-        ctx.git.sha.return_value = self.git("rev-parse", "HEAD").strip()
         info = mock.Mock(is_child=False, kind="feat")
         with mock.patch.object(flow, "required_reviewers", return_value=["verificador"]), \
                 mock.patch.object(flow, "branch_fingerprint", return_value=(None, None)), \
                 self.assertRaises(MthError) as caught:
-            flow._review(ctx, info, "feat/demo")
+            flow._review(ctx, info, "feat/demo", self.git("rev-parse", "HEAD^{tree}").strip())
         self.assertIn("Revisión fallida", caught.exception.message)
 
     def test_a_summary_with_carriage_returns_stays_on_one_row(self):
@@ -781,7 +788,7 @@ class ReviewReportTests(RepoTestCase):
     def test_a_store_entry_of_the_wrong_shape_is_a_clear_store_error(self):
         # verifies: SPEC-0013/AC-14
         from mthlib import review
-        sha = self.git("rev-parse", "HEAD").strip()
+        sha = self.git("rev-parse", "HEAD^{tree}").strip()
         store = self.work / ".git" / "mth" / "reviews.json"
         store.parent.mkdir(exist_ok=True)
         for entry in ({"attempts": "dos"}, "no es un objeto"):
@@ -826,7 +833,7 @@ class ReviewReportTests(RepoTestCase):
     def test_a_copy_that_fails_midway_records_nothing(self):
         # verifies: SPEC-0013/AC-08
         from mthlib import review
-        sha = self.git("rev-parse", "HEAD").strip()
+        sha = self.git("rev-parse", "HEAD^{tree}").strip()
         good = Path(self.report_file("good.txt", "HALLAZGOS\nninguno\nBLOQUEANTES: 0\n"))
         real_open = open
 

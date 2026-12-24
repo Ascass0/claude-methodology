@@ -104,28 +104,33 @@ def _cmd_review(args: argparse.Namespace) -> int:
     from . import branches, review
     from .flow import branch_fingerprint, branch_grouping_warnings, required_reviewers
     ctx = _ctx("review")
-    branch, sha = ctx.git.current_branch(), ctx.git.sha("HEAD")
+    from . import ready
+    branch, tree = ctx.git.current_branch(), ready.tree(ctx.git)  # a review is of the working tree (SPEC-0038)
     agents = ctx.cfg["review"]["agents"]
     if args.action == "record":
         if args.agent not in agents:
             raise MthError(f"'{args.agent}' no está en review.agents ({', '.join(agents) or 'vacío'}).")
         try:
+            if args.tree != tree:  # SPEC-0038/FM-06: what is approved is what the reviewer saw
+                raise review.ReviewError("rejected", "Falta --tree o el árbol ha cambiado desde que se lanzó el revisor.",
+                                         hint="Anota el árbol de `mth review status` antes de lanzar el revisor y pásalo; "
+                                              "si has editado algo, vuelve a revisar.")
             if not args.report:
                 raise review.ReviewError("rejected", "Falta --report <fichero>.",
                                          hint="Guarda el informe literal del revisor en .work/tmp/ y pásalo.")
             parsed = branches.parse(branch, ctx.cfg)
-            fingerprint, why = branch_fingerprint(ctx, parsed) if parsed else (None, None)
+            fingerprint, why = branch_fingerprint(ctx, parsed, tree) if parsed else (None, None)
             if why:
                 warn(f"No se puede calcular la huella de lo que aporta la rama: {why}. Esta revisión no se reutilizará.")
-                ctx.tracer.event("review.fingerprint_unavailable", branch=branch, sha=sha, reason=why)
-            entry = review.record_report(ctx.git.git_dir(), ctx.root, ctx.root / ".work" / "reviews", branch, sha,
+                ctx.tracer.event("review.fingerprint_unavailable", branch=branch, sha=tree, reason=why)
+            entry = review.record_report(ctx.git.git_dir(), ctx.root, ctx.root / ".work" / "reviews", branch, tree,
                                          args.agent, Path(args.report), args.summary, fingerprint)
         except MthError as exc:
-            ctx.tracer.event("review.not_recorded", branch=branch, sha=sha, agent=args.agent,
+            ctx.tracer.event("review.not_recorded", branch=branch, sha=tree, agent=args.agent,
                              stage=getattr(exc, "stage", "unknown"), error=exc.message,
                              orphan=str(getattr(exc, "archived", None) or "") or None)
             raise
-        ctx.tracer.event("review.failed" if entry["status"] == "failed" else "review.record", branch=branch, sha=sha, agent=args.agent, status=entry["status"],
+        ctx.tracer.event("review.failed" if entry["status"] == "failed" else "review.record", branch=branch, sha=tree, agent=args.agent, status=entry["status"],
                          blocking=entry.get("blocking"), attempts=entry["attempts"],
                          reason=entry.get("reason"), failures=entry.get("failures"),
                          previous_status=entry.get("previous_status"))
@@ -138,17 +143,19 @@ def _cmd_review(args: argparse.Namespace) -> int:
                       if stop else
                       "Pide UNA corrección al mismo agente con SendMessage (mismo contexto), indicándole "
                       "este motivo, y registra de nuevo. No lances otro agente desde cero."))
-        say(f"✓ Revisión de {args.agent} registrada para {sha[:8]} ({entry['blocking']} bloqueantes, "
+        say(f"✓ Revisión de {args.agent} registrada para {tree[:8]} ({entry['blocking']} bloqueantes, "
             f"intento {entry['attempts']})")
         return 0
     info = branches.parse(branch, ctx.cfg)
-    needed = required_reviewers(ctx, info) if info else []
-    fingerprint, why = branch_fingerprint(ctx, info) if info and needed else (None, None)
-    found = review.resolve(ctx.git.git_dir(), branch, sha, needed, fingerprint)
+    needed = required_reviewers(ctx, info, tree) if info else []
+    fingerprint, why = branch_fingerprint(ctx, info, tree) if info and needed else (None, None)
+    found = review.resolve(ctx.git.git_dir(), branch, tree, needed, fingerprint)
     if needed and why:
         warn(f"No se reutiliza ninguna revisión anterior: {why}")
     if not needed:
-        say("No se requiere revisión para esta rama (tipo, rama hija o ningún revisor aplica).")
+        say("No se requiere revisión para esta rama (tipo o ningún revisor aplica).")
+    if needed:
+        print(f"Árbol a revisar: {tree}")  # to pass to `review record --tree` once the reviewer has seen it
     for agent in needed:
         r = found.get(agent)
         approved, state = review.describe(r)
@@ -659,6 +666,7 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("agent", nargs="?")
     s.add_argument("--report", help="informe literal del revisor (sección HALLAZGOS y última línea 'BLOQUEANTES: <n>'); mth cuenta los bloqueantes")
     s.add_argument("--summary", default="")
+    s.add_argument("--tree", help="record: el árbol que vio el revisor (`mth review status` lo muestra)")
 
     s = sub.add_parser("plan", help="plan de trabajo: validar, empezar y verificar una oleada, modelo de una tarea, métricas")
     s.add_argument("action", choices=["check", "begin", "verify", "model", "stats", *AGREED_ACTIONS])
@@ -679,6 +687,7 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--list", action="store_true", dest="list_phases", help="muestra las fases con sus secciones")
 
     sub.add_parser("sync", help="integra la rama destino en la actual (merge)")
+    sub.add_parser("ready", help="verifica el árbol de trabajo (revisión, tests, trazabilidad, secretos) antes de commitear")
     s = sub.add_parser("integrate", help="integra la rama actual en su destino por PR")
     s.add_argument("--title", required=True, help="cabecera Conventional Commits en inglés")
     s.add_argument("--summary")
@@ -816,6 +825,8 @@ def _flow_command(c: str, args: argparse.Namespace) -> int:
                     _split_refs(args.refs), args.breaking)
     elif c == "sync":
         flow.sync(ctx)
+    elif c == "ready":
+        flow.verify(ctx)
     elif c == "integrate":
         flow.integrate(ctx, args.title, _text(args.summary, args.summary_file, "summary"))
     elif c == "release":

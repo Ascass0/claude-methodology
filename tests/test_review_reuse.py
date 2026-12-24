@@ -158,15 +158,14 @@ class ReuseRuleTests(unittest.TestCase):
         ctx = mock.Mock()
         ctx.cfg = {"review": {"agents": ["verificador"], "required_for": ["feat"]}}
         ctx.git.git_dir.return_value = self.git_dir
-        ctx.git.sha.return_value = "new"
         self.store({"feat/x": {"old": {"verificador": entry()}}})
         info = mock.Mock(is_child=False, kind="feat")
         with mock.patch.object(flow.reviewscope, "fingerprint", side_effect=CommandTimeout("git no responde")):
-            self.assertEqual(flow.branch_fingerprint(ctx, info), (None, "git no responde"))
+            self.assertEqual(flow.branch_fingerprint(ctx, info, "new"), (None, "git no responde"))
             with mock.patch.object(flow, "required_reviewers", return_value=["verificador"]), \
                     mock.patch.object(flow.branches, "target_of", return_value="development"), \
                     self.assertRaises(MthError) as caught:
-                flow._review(ctx, info, "feat/x")
+                flow._review(ctx, info, "feat/x", "new")
         self.assertIn("git no responde", caught.exception.hint)
         ctx.tracer.event.assert_called_with("review.fingerprint_unavailable", branch="feat/x", sha="new", reason="git no responde")
 
@@ -185,6 +184,7 @@ class ReviewReuseEndToEnd(unittest.TestCase):
     tearDown = test_mth.EndToEndTests.tearDown
     git = test_mth.EndToEndTests.git
     mth = test_mth.EndToEndTests.mth
+    mark_verified = test_mth.EndToEndTests.mark_verified
     report = test_mth.EndToEndTests.report
 
     def setUp(self):
@@ -211,7 +211,7 @@ class ReviewReuseEndToEnd(unittest.TestCase):
 
     def entry(self) -> dict:
         data = json.loads((self.work / ".git/mth/reviews.json").read_text())
-        return data["chore/thing"][self.git("rev-parse", "HEAD")]["verificador"]
+        return data["chore/thing"][self.git("rev-parse", "HEAD^{tree}")]["verificador"]
 
     def advance_development(self) -> None:
         self.git("checkout", "-q", "development")
@@ -226,16 +226,19 @@ class ReviewReuseEndToEnd(unittest.TestCase):
         self.assertRegex(self.entry()["fingerprint"], r"^[0-9a-f]{64}$")
 
     def test_status_reuses_after_a_merge_of_development_and_an_amend_but_not_after_a_change(self):
+        # verifies: SPEC-0038/AC-09
         # verifies: SPEC-0036/AC-02
         # verifies: SPEC-0036/AC-06
         self.assertIn("✓ verificador: 0 bloqueantes", self.mth("review", "status"))
         self.assertNotIn("reutilizada", self.mth("review", "status"))
-        first = self.git("rev-parse", "HEAD")
+        first = self.git("rev-parse", "HEAD^{tree}")
         self.advance_development()
         self.mth("sync")
-        self.assertNotEqual(self.git("rev-parse", "HEAD"), first)
+        self.assertNotEqual(self.git("rev-parse", "HEAD^{tree}"), first)
         out = self.mth("review", "status")
         self.assertIn(f"✓ verificador: 0 bloqueantes (reutilizada de {first[:8]})", out)
+        # verifies: SPEC-0038/AC-09
+        self.assertIn("Revisión de verificador reutilizada de", self.mth("ready", verify=False))
         self.git("commit", "-q", "--amend", "--no-verify", "-m", "chore(x): other words\n\nRefs: n/a")
         self.assertIn("reutilizada", self.mth("review", "status"))
         (self.work / "thing.txt").write_text("changed\n")
@@ -269,11 +272,47 @@ class ReviewReuseEndToEnd(unittest.TestCase):
         self.git("add", "-A")
         self.mth("commit", "--type", "fix", "--summary", "close the leak", "--body", "Close it.", "--refs", "ADR-0001")
         self.mth("review", "record", "verificador", "--report", self.report(), "--summary", "Sin hallazgos.")
-        self.git("commit", "-q", "--amend", "--no-verify", "-m", "fix: close the leak, other words\n\nClose it again.\n\nRefs: ADR-0001")
+        self.git("checkout", "-q", "main")  # main moves: the tree changes, what the hotfix contributes does not
+        (self.work / "elsewhere.txt").write_text("e\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "--no-verify", "-m", "chore: main moves\n\nElsewhere.\n\nRefs: n/a")
+        self.git("push", "-q", "origin", "main")
+        self.git("checkout", "-q", "hotfix/leak")
+        self.mth("sync")
         out = self.mth("hotfix", "finish")
         self.assertIn("Revisión de verificador reutilizada de", out)
         self.git("fetch", "-q", "--tags")
         self.assertIn("v0.0.1", self.git("tag", "--list"))
+
+    def hotfix_with_a_commit(self) -> None:
+        self.git("checkout", "-q", "development")
+        self.git("checkout", "-q", "-b", "hotfix/leak")
+        self.mth("doc", "adr", "--title", "Close leaked handles", "--category", "process")
+        (self.work / "changes/hotfix-leak.md").write_text("---\nbump: patch\nrefs: ADR-0001\n---\n### Corregido\n- Fuga corregida.\n")
+        (self.work / "leak.txt").write_text("l\n")
+        self.git("add", "-A")
+        self.mth("commit", "--type", "fix", "--summary", "close the leak", "--body", "Close it.", "--refs", "ADR-0001")
+
+    def unverified_commit(self) -> None:
+        (self.work / "extra.txt").write_text("e\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "--no-verify", "-m", "fix: extra\n\nSkips the gate.\n\nRefs: ADR-0001")
+
+    def test_a_hotfix_publishes_only_what_was_verified(self):
+        # verifies: SPEC-0038/AC-04
+        self.hotfix_with_a_commit()
+        self.mark_verified()
+        self.unverified_commit()
+        self.assertIn("ha cambiado", self.mth("hotfix", "finish", ok=False, verify=False))
+        self.git("fetch", "-q", "--tags")
+        self.assertEqual(self.git("tag", "--list"), "")
+
+    def test_a_resumed_hotfix_refuses_commits_over_the_release_commit(self):
+        # verifies: SPEC-0038/FM-07
+        self.hotfix_with_a_commit()
+        self.mth("hotfix", "finish", ok=False, checks="fail")
+        self.unverified_commit()
+        self.assertIn("no es el commit de versión", self.mth("hotfix", "finish", ok=False, verify=False))
 
     def test_the_pr_body_marks_a_reused_review(self):
         # verifies: SPEC-0036/AC-06
