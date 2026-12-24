@@ -19,6 +19,8 @@
 3. Un commit DEBE tener una sola razón de existir: podría revertirse solo dejando la build en verde. Van aparte la spec o el ADR, un refactor sin cambio de comportamiento, cada comportamiento nuevo o corregido, las herramientas auxiliares y las plantillas versionadas del catálogo. [criterio: quien commitea, guiado por `mth-commit`]
 4. PRINCIPLES §9 DEBE recoger «Se commitea al terminar» y «Una razón de existir». [criterio]
 
+Modificado por [ADR-0039](ADR-0039-verificar-antes-de-commitear.md) (punto 1): `mth` impone verificar antes de commitear.
+
 ## Rechazado
 
 - Commit por tarea o por oleada: da una historia que no se lee ni se revierte por temas.

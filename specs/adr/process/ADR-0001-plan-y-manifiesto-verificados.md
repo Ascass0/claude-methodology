@@ -22,6 +22,8 @@
 3. Al cerrar cada oleada, antes de confirmarla, `mth` DEBE comparar los manifiestos con el plan y con los cambios reales del árbol respecto a HEAD.
 4. El resultado de un revisor DEBE salir de su informe, no de un número que escriba la sesión principal. La forma concreta (última línea `BLOQUEANTES: <n>`) la sustituye [ADR-0009](ADR-0009-el-numero-de-bloqueantes-lo-calcula-mth.md): lo calcula `mth`.
 
+Modificado por [ADR-0038](ADR-0038-planes-en-dos-niveles.md) (punto 1): el reparto va en el plan de rama, no en la spec.
+
 ## Rechazado
 
 - Plan en fichero aparte (TOML o YAML): separa el reparto de los criterios que reparte y duplica IDs.

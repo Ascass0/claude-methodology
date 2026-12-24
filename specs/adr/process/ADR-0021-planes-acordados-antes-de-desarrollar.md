@@ -27,6 +27,8 @@
 9. El orquestador instala los agentes del catálogo que el plan acordado recomienda (la persona los aprobó al acordarlo) y reparte el trabajo apoyándose en el plan y en las sugerencias del planificador. No instala ninguno que el plan no recomiende. Toda desviación se anota en el «Registro de ejecución» del plan con su motivo. El reparto del plan es una sugerencia.
 10. Las claves nuevas llegan a los repos adoptados por el gap automático `config` de `mth update`: no hay brecha nueva.
 
+Modificado por [ADR-0038](ADR-0038-planes-en-dos-niveles.md) (puntos 1, 2, 3, 4, 7 y 9): plan general acordado y un plan por rama.
+
 ## Rechazado
 
 - Plan versionado en git: mezcla trabajo de sesión con historia compartida y duplica la spec.
