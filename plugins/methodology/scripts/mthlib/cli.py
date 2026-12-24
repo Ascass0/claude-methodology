@@ -228,7 +228,7 @@ def _cmd_plan_stats(ctx: Ctx, spec: str | None) -> int:
     return 0
 
 
-AGREED_ACTIONS = ("new", "child", "agree", "list", "show", "done")  # SPEC-0023: plans agreed with the person
+AGREED_ACTIONS = ("new", "child", "agree", "list", "show", "done", "goals", "pause", "resume")  # SPEC-0023: plans agreed with the person
 
 
 def _plan_list(ctx: Ctx) -> int:
@@ -259,12 +259,28 @@ def _plan_transition(ctx: Ctx, ident: str, state: str) -> int:
     return 0
 
 
+def _plan_goals(ctx: Ctx) -> int:
+    """Run the checks of the plan of the current branch (SPEC-0040)."""
+    from . import branches, plangates
+    branch = ctx.git.current_branch()
+    info = branches.parse(branch, ctx.cfg)
+    found = plangates.branch_plan(ctx, info, branch) if info else None
+    if found is None:
+        raise MthError(f"La rama {branch} no tiene un plan de rama en curso con objetivos.")
+    results = plangates.run_goals(ctx, found[0], found[1], branch)
+    for ident, goal, why in results:
+        say(f"✓ {ident} {goal}" if why is None else f"✗ {ident} {goal}: {why}")
+    return 1 if any(why for _, _, why in results) else 0
+
+
 def _cmd_agreed_plan(ctx: Ctx, args: argparse.Namespace) -> int:
     """The actions of SPEC-0023; ``args.target`` is the slug of ``new`` or the PLAN-NNNN of the others."""
     from . import flow, plans
     action = args.action
     if action == "list":
         return _plan_list(ctx)
+    if action == "goals":
+        return _plan_goals(ctx)
     if not args.target:
         raise MthError(f"plan {action} necesita {'el slug' if action == 'new' else 'el ID del plan (PLAN-NNNN)'}.")
     if action == "new":
@@ -278,6 +294,12 @@ def _cmd_agreed_plan(ctx: Ctx, args: argparse.Namespace) -> int:
         return 0
     if action == "show":
         print(plans.raw(plans.find(flow.plans_dir(ctx), args.target)), end="")
+        return 0
+    if action in ("pause", "resume"):
+        path = plans.find(flow.plans_dir(ctx), args.target)
+        plan = plans.pause(path, args.reason or "", args.task or "") if action == "pause" else plans.resume(path)
+        ctx.tracer.event(f"plan.{action}", plan=plan.ident, reason=args.reason)
+        say(f"✓ {plan.ident} " + (f"en pausa: {plan.paused}" if plan.paused else "reanudado"))
         return 0
     if action == "agree":
         return _plan_transition(ctx, args.target, "acordado")
@@ -609,8 +631,8 @@ def _parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("plan", help="plan de trabajo: validar, empezar y verificar una oleada, modelo de una tarea, métricas")
     s.add_argument("action", choices=["check", "begin", "verify", "model", "stats", *AGREED_ACTIONS])
-    s.add_argument("target", nargs="?", help="ID de la spec (SPEC-NNNN); en new el slug del plan y en agree, show y done su PLAN-NNNN")
-    s.add_argument("task", nargs="?", help="ID de la tarea (plan model) o rama hija (plan child)")
+    s.add_argument("target", nargs="?", help="ID de la spec (SPEC-NNNN); en new el slug del plan y en el resto su PLAN-NNNN")
+    s.add_argument("task", nargs="?", help="ID de la tarea (plan model), rama hija (plan child) o explicación (plan pause)")
     s.add_argument("--wave", type=int, help="oleada a verificar")
     s.add_argument("--manifest", action="append", help="manifiesto JSON de una tarea (repetible)")
     s.add_argument("--model", action="append", help="modelo usado en una tarea: T-NN=<alias> (repetible)")
@@ -618,6 +640,7 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--spec", dest="only_spec", help="plan stats: solo esta spec")
     s.add_argument("--title", help="plan new: título del plan (por defecto, el slug)")
     s.add_argument("--abandon", action="store_true", help="plan done: marca el plan como abandonado")
+    s.add_argument("--reason", help="plan pause: contradiccion, fallos, irreversible, cambio-de-plan o persona")
     s.add_argument("--single", action="store_true", help="plan new: plan de una rama suelta (fix, hotfix)")
     sub.add_parser("models", help="escalera de modelos y nivel de cada rol")
     s = sub.add_parser("principles", help="las reglas de criterio de una fase del trabajo (--list: las fases)")
@@ -636,6 +659,7 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("action", choices=["finish"])
     sub.add_parser("status", help="posición de la rama actual en el flujo")
     sub.add_parser("guard", help="hook PreToolUse (stdin JSON)")
+    sub.add_parser("stop", help="hook Stop (stdin JSON)")
     sub.add_parser("agent-guard", help="guard de los agentes del catálogo (stdin JSON; falla cerrado)")
     s = sub.add_parser("agents", help="agentes del catálogo: list, add, sync, diff, remove")
     actions = s.add_subparsers(dest="action", required=True)
@@ -664,6 +688,9 @@ def _dispatch(args: argparse.Namespace) -> int:
     if c == "guard":
         from . import guard
         return guard.main(sys.stdin.read())
+    if c == "stop":
+        from . import stopgate
+        return stopgate.main(sys.stdin.read())
     if c == "agent-guard":  # SPEC-0012: its own entry point, fails closed
         from . import agent_guard
         return agent_guard.main(sys.stdin.read())
