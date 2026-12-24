@@ -21,7 +21,8 @@ PLUGIN = HERE.parent / "plugins" / "methodology"
 MTH = PLUGIN / "scripts" / "mth.py"
 sys.path.insert(0, str(PLUGIN / "scripts"))
 
-from mthlib import branches, changelog, commits, guard, trace  # noqa: E402
+from mthlib import branches, changelog, commits, guard, ready, trace  # noqa: E402
+from mthlib.git import Git  # noqa: E402
 from mthlib.config import Config, DEFAULTS, _merge  # noqa: E402
 from mthlib.errors import MthError  # noqa: E402
 from mthlib.ids import IdRegistry  # noqa: E402
@@ -253,7 +254,11 @@ class EndToEndTests(unittest.TestCase):
         return subprocess.run(["git", *args], cwd=cwd or self.work, env=getattr(self, "env", {**os.environ, **GIT_ENV}),
                               check=True, capture_output=True, text=True).stdout.strip()
 
-    def mth(self, *args, ok=True, checks="pass"):
+    def mth(self, *args, ok=True, checks="pass", verify=True):
+        if args[:2] == ("review", "record") and "--tree" not in args:
+            args = (*args, "--tree", ready.tree(Git(self.work)))
+        if verify and args and args[0] in ("commit", "integrate", "hotfix"):
+            self.mark_verified()
         proc = subprocess.run([sys.executable, str(MTH), *args], cwd=self.work, capture_output=True,
                               text=True, env={**self.env, "FAKE_GH_CHECKS": checks})
         if ok and proc.returncode != 0:
@@ -261,6 +266,11 @@ class EndToEndTests(unittest.TestCase):
         if not ok:
             self.assertNotEqual(proc.returncode, 0, proc.stdout)
         return proc.stdout + proc.stderr
+
+    def mark_verified(self):
+        """SPEC-0038: record the current content as verified without running the gates (test_ready.py covers them)."""
+        git = Git(self.work)
+        ready.record(git, git.current_branch(), ready.tree(git))
 
     def report(self, blocking=0):
         path = self.work / ".work" / "tmp" / f"report-{blocking}.txt"
@@ -318,6 +328,10 @@ class EndToEndTests(unittest.TestCase):
         self.git("add", "-A")
         self.mth("commit", "--type", "fix", "--scope", "runner", "--summary", "clean up on timeout",
                  "--body", "Teardown also on timeout.", "--refs", "SPEC-0001")
+        # verifies: SPEC-0038/AC-02
+        self.assertIn("Faltan revisiones", self.mth("ready", ok=False))  # a child is reviewed like its parent
+        for agent in ("verificador", "revisor-x"):
+            self.mth("review", "record", agent, "--report", self.report(), "--summary", "Sin hallazgos.")
         self.mth("integrate", "--title", "fix(runner): clean up on timeout", "--summary", "Limpieza.")
         self.assertEqual(self.git("branch", "--show-current"), "feat/runner")
 

@@ -24,8 +24,9 @@
 ## Comportamiento
 
 - **`mth ready`:** ejecuta `commands.precommit`, tests, `mth trace` y secretos sobre el árbol de trabajo, y exige los registros de revisión que apliquen. Si todo pasa, registra la huella.
-- **Huella verificada:** el árbol git del directorio de trabajo, con los ficheros no ignorados sin seguimiento. No cambia al repartirlo en varios commits.
+- **Huella verificada:** el árbol git del directorio de trabajo, con los ficheros no ignorados sin seguimiento, sin `.work/`. No cambia al repartirlo en varios commits.
 - **Huella de revisión:** la de lo aportado ([ADR-0037](../adr/process/ADR-0037-reutilizacion-de-revisiones-por-huella-del-diff.md)) calculada sobre el árbol de trabajo. `mth review record` la guarda y `mth ready` solo acepta registros con la actual.
+- **Registro de una revisión:** `mth review record --tree <árbol>` con el árbol que vio el revisor, el que muestra `mth review status`; si difiere del actual, se rechaza.
 - **Ramas:** toda rama de trabajo usa `mth ready`, también `chore/` y las hijas.
 - **`mth commit`:** exige que la huella actual sea la registrada.
 - **`mth integrate` y `mth hotfix finish`:** exigen árbol limpio y que el árbol de `HEAD` sea la huella registrada.
@@ -40,6 +41,7 @@
 | `fix/`, `hotfix/` y `feat/` con plan anterior | Los revisores que apliquen |
 | `chore/` | Ninguna |
 
+- Si ninguno de los dos está configurado, la padre pasa los revisores que apliquen a su diff.
 - Un fallo en la comprobación de la padre se corrige en una hija `fix`.
 
 ## Modos de fallo
@@ -51,7 +53,8 @@
 | FM-03 | No se puede calcular la huella (git falla o tarda) | Falla cerrado; nada se da por verificado | AC-07 |
 | FM-04 | Se commitea solo parte y se integra | Árbol sucio: `mth integrate` rechaza | AC-04 |
 | FM-05 | Registro de huella corrupto | Se trata como ausente | AC-07 |
-| FM-06 | Edición después de revisar | Revisión nueva | AC-08 |
+| FM-06 | Edición después de revisar, antes o después de registrar | Se rechaza el registro; revisión nueva | AC-08 |
+| FM-07 | Reanudar un hotfix con commits además del de versión | No se publica | AC-04 |
 
 ## Criterios de aceptación
 

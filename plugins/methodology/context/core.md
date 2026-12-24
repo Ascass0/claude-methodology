@@ -4,7 +4,7 @@
 
 **Precedencia:** seguridad > fail-safe/fail-fast > corrección > trazabilidad > parsimonia > estilo.
 
-**Ciclo:** plan acordado con la persona (`mth-plan`, obligatorio en `feat`, `fix` y `hotfix`) → rama (`mth-branch`) → spec y ADR (`mth-spec`) → código + tests + docs → commits temáticos (`mth-commit`) → revisión (`mth-review`) → integración (`mth-integrate`) → versión (`mth-release`). Detalle: skill `mth-develop`.
+**Ciclo:** plan acordado con la persona (`mth-plan`, obligatorio en `feat`, `fix` y `hotfix`) → rama (`mth-branch`) → spec y ADR (`mth-spec`) → código + tests + docs → revisión (`mth-review`) y `mth ready` → commits (`mth-commit`) → integración (`mth-integrate`) → versión (`mth-release`). Detalle: skill `mth-develop`.
 
 **Principios por fase:** antes de cada una, `{{MTH}} principles <fase>` (varias a la vez): `planificar`, `implementar` (diseño, errores, código, seguridad), `testear`, `documentar`, `git`, `revisar`, `cerrar`; `{{MTH}} principles --list` las lista. Lo que impone `mth` o un hook lo explica al rechazar. Los subagentes leen `{{PRINCIPLES}}` por apartados.
 

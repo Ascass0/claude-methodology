@@ -145,6 +145,7 @@ class GitlabInitTests(unittest.TestCase):
     tearDown = test_mth.EndToEndTests.tearDown
     git = test_mth.EndToEndTests.git
     mth = test_mth.EndToEndTests.mth
+    mark_verified = test_mth.EndToEndTests.mark_verified
 
     def test_init_writes_the_secrets_ci_and_warns_about_the_include(self):
         # verifies: SPEC-0034/AC-13

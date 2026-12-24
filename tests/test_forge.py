@@ -150,6 +150,7 @@ class ManualForgeTests(unittest.TestCase):
     tearDown = test_mth.EndToEndTests.tearDown
     git = test_mth.EndToEndTests.git
     mth = test_mth.EndToEndTests.mth
+    mark_verified = test_mth.EndToEndTests.mark_verified
     report = test_mth.EndToEndTests.report
 
     def setUp(self):
@@ -337,6 +338,7 @@ class GithubDoctorTests(unittest.TestCase):
     tearDown = test_mth.EndToEndTests.tearDown
     git = test_mth.EndToEndTests.git
     mth = test_mth.EndToEndTests.mth
+    mark_verified = test_mth.EndToEndTests.mark_verified
 
     def test_doctor_keeps_asking_for_gh_and_ci_with_github(self):
         # verifies: SPEC-0016/AC-10
@@ -352,6 +354,7 @@ class InitDetectsTheForgeTests(unittest.TestCase):
     tearDown = test_mth.EndToEndTests.tearDown
     git = test_mth.EndToEndTests.git
     mth = test_mth.EndToEndTests.mth
+    mark_verified = test_mth.EndToEndTests.mark_verified
 
     def test_plain_init_writes_the_deduced_forge(self):
         # verifies: SPEC-0016/AC-03

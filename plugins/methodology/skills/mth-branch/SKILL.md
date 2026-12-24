@@ -31,7 +31,7 @@ Slug: minúsculas, dígitos y guiones (`ephemeral-runner`). Crea la rama sincron
 
 Desde la rama padre: `mth branch fix cleanup-timeout --child` → `feat/ephemeral-runner--fix-cleanup-timeout`.
 
-Tipos: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`. Una feature se desarrolla en hijas: las de las fases del plan general, más un `fix` si aparece. Las hijas no llevan fragmento ni revisión propia: se integran en su padre con `mth integrate` y se revisan como parte de ella.
+Tipos: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`. Una feature se desarrolla en hijas: las de las fases del plan general, más un `fix` si aparece. Las hijas no llevan fragmento; pasan sus revisores antes de commitear y se integran en su padre con `mth integrate`.
 
 ## Reglas
 

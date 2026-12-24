@@ -1,6 +1,8 @@
 """Thin git wrapper. Every call goes through :func:`proc.run` (no shell)."""
 from __future__ import annotations
 
+import shutil
+import os
 import re
 import subprocess
 import tempfile
@@ -46,7 +48,7 @@ class Git:
 
     # -- queries ------------------------------------------------------------
     def git_dir(self) -> Path:
-        return Path(self.out("rev-parse", "--absolute-git-dir"))
+        return Path(run(["git", "rev-parse", "--absolute-git-dir"], cwd=self.root, timeout=30).stdout.strip())
 
     def common_dir(self) -> Path:
         """Directory shared by every worktree of the repository (``--git-common-dir``)."""
@@ -90,14 +92,61 @@ class Git:
     def has_remote(self) -> bool:
         return self.remote in self.out("remote").split()
 
-    def raw_diff(self, base: str, timeout: float = 30) -> str:
-        """``git diff --raw`` of what ``HEAD`` contributes over ``base``: paths, modes and blobs of both sides.
+    def raw_diff(self, base: str, timeout: float = 30, tree: str | None = None) -> str:
+        """``git diff --raw`` of what ``HEAD``, or ``tree``, contributes over ``base``: paths, modes and blobs of both sides.
 
         Raises:
             MthError: Git fails or does not answer within ``timeout`` seconds.
         """
         return run(["git", "--no-optional-locks", "diff", "--raw", "-z", "--no-abbrev", "--no-renames", "--no-ext-diff",
-                    f"{base}...HEAD"], cwd=self.root, timeout=timeout).stdout
+                    *self._contribution(base, tree)], cwd=self.root, timeout=timeout).stdout
+
+    def _contribution(self, base: str, tree: str | None) -> list[str]:
+        """Diff arguments from the merge-base with ``base`` to ``HEAD``, or to a tree not committed yet."""
+        return [f"{base}...HEAD"] if tree is None else [self.merge_base(base), tree]
+
+    def worktree_tree(self, leave_out: str, timeout: float) -> str:
+        """Tree of the working directory, untracked files that are not ignored included, over a temporary index.
+
+        Args:
+            leave_out: Directory kept as ``HEAD`` has it, whatever is in it.
+            timeout: Seconds per git call.
+
+        Raises:
+            MthError: Git fails or does not answer in time.
+        """
+        directory = self.git_dir()
+        try:
+            return self._tree_over_copy(directory, leave_out, timeout)
+        except OSError as error:
+            raise MthError(f"No se puede calcular el árbol de trabajo: {error}.",
+                           hint="Comprueba permisos y espacio en .git/.") from error
+
+    def _tree_over_copy(self, directory: Path, leave_out: str, timeout: float) -> str:
+        with tempfile.TemporaryDirectory(dir=directory) as scratch:
+            index = Path(scratch) / "index"
+            if (directory / "index").is_file():
+                shutil.copy2(directory / "index", index)  # keeps what was added by force and spares rehashing
+            env = {**os.environ, "GIT_INDEX_FILE": str(index)}
+
+            def git(*args: str) -> str:
+                return run(["git", *args], cwd=self.root, timeout=timeout, env=env).stdout
+
+            # an "assume unchanged" mark would hide an edit that the tests do run
+            hidden = [line[2:] for line in git("ls-files", "-v", "-z").split("\0") if line[:1].islower()]
+            if hidden:
+                git("update-index", "--no-assume-unchanged", "--", *hidden)
+            git("add", "-A")
+            git("reset", "-q", "HEAD", "--", leave_out)
+            return git("write-tree").strip()
+
+    def dangling_commit(self, tree: str) -> str:
+        """A commit of ``tree`` on top of ``HEAD`` that no ref points to, to scan what is not committed yet.
+
+        Raises:
+            MthError: Git fails or does not answer in time.
+        """
+        return run(["git", "commit-tree", tree, "-p", "HEAD", "-m", "mth ready"], cwd=self.root, timeout=30).stdout.strip()
 
     def remote_ref(self, branch: str) -> str:
         return f"refs/remotes/{self.remote}/{branch}"
@@ -147,9 +196,9 @@ class Git:
                     if (m := tag_re.match(t))]
         return max(versions, default=(0, 0, 0))
 
-    def changed_files(self, base: str) -> list[str]:
-        """Files changed on HEAD since its merge-base with ``base``."""
-        return [f for f in self.out("diff", "--name-only", f"{base}...HEAD").splitlines() if f]
+    def changed_files(self, base: str, tree: str | None = None) -> list[str]:
+        """Files changed on ``HEAD``, or in ``tree``, since the merge-base with ``base``."""
+        return [f for f in self.out("diff", "--name-only", *self._contribution(base, tree)).splitlines() if f]
 
     def worktree_changes(self) -> set[str]:
         """Files that differ from HEAD: modified, deleted, renamed (both paths) and new not ignored."""
@@ -211,7 +260,7 @@ class Git:
         Raises:
             MthError: ``ref`` does not exist or shares no history with HEAD.
         """
-        proc = self.try_run("merge-base", "HEAD", ref)
+        proc = run(["git", "merge-base", "HEAD", ref], cwd=self.root, check=False, timeout=30)
         if proc.returncode != 0 or not proc.stdout.strip():
             raise MthError(f"No se puede calcular el punto de partida de la rama respecto a {ref}.",
                            hint=f"Trae la rama (`git fetch {self.remote}`) y vuelve a intentarlo.")

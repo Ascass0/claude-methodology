@@ -357,6 +357,7 @@ class AdoptionFlowTests(unittest.TestCase):
     tearDown = test_mth.EndToEndTests.tearDown
     git = test_mth.EndToEndTests.git
     mth = test_mth.EndToEndTests.mth
+    mark_verified = test_mth.EndToEndTests.mark_verified
 
     def answers(self, overrides: dict | None = None) -> Path:
         questions = json.loads(self.mth("survey", "--json"))["questions"]

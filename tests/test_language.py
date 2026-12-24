@@ -106,6 +106,7 @@ class EnglishRepoFlowTests(unittest.TestCase):
     tearDown = test_mth.EndToEndTests.tearDown
     git = test_mth.EndToEndTests.git
     mth = test_mth.EndToEndTests.mth
+    mark_verified = test_mth.EndToEndTests.mark_verified
 
     def adopt_in_english(self) -> None:
         template = (lang.TEMPLATES / "methodology.toml").read_text(encoding="utf-8")

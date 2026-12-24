@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from .plangates import general_plan, integrated, plans_dir, require_objectives, traced
-from . import branches, changelog, commits, forge, globs, limits, planflow, plans, releaseplan, review, reviewscope, secretgate, versions, work
+from . import branches, changelog, commits, forge, globs, limits, planflow, plans, ready, releaseplan, review, reviewscope, secretgate, versions, work
 from .config import Config
 from .errors import MthError
 from .files import atomic_write
@@ -259,41 +259,96 @@ def _fragment(ctx: Ctx, info: branches.BranchInfo) -> changelog.Fragment | None:
     return frag
 
 
-def required_reviewers(ctx: Ctx, info: branches.BranchInfo) -> list[str]:
-    """Reviewers that apply to the branch, given the files it changes."""
-    if info.is_child or info.kind not in ctx.cfg["review"]["required_for"]:
+PARENT_REVIEWERS = ("verificador", "revisor-seguridad")  # ADR-0039: what depends on the whole feature
+
+
+def _review_required(ctx: Ctx, info: branches.BranchInfo) -> bool:
+    """A child is reviewed when the kind of its parent is (SPEC-0038)."""
+    kind = branches.parse(info.top, ctx.cfg).kind if info.is_child else info.kind
+    return kind in ctx.cfg["review"]["required_for"]
+
+
+def required_reviewers(ctx: Ctx, info: branches.BranchInfo, tree: str) -> list[str]:
+    """Reviewers that apply to the branch, given the files ``tree`` changes."""
+    if not _review_required(ctx, info):
         return []
-    changed = ctx.git.changed_files(ctx.git.remote_ref(branches.target_of(info, ctx.cfg)))
-    return review.required(ctx.cfg["review"]["agents"], ctx.cfg["review"]["paths"], changed)
+    agents = ctx.cfg["review"]["agents"]
+    if not info.is_child and general_plan(ctx, info) is not None:
+        if whole := [a for a in agents if a.split(":")[-1] in PARENT_REVIEWERS]:
+            return whole  # with none of them configured, the feature still gets the reviewers of its diff
+    changed = ctx.git.changed_files(ctx.git.remote_ref(branches.target_of(info, ctx.cfg)), tree)
+    return review.required(agents, ctx.cfg["review"]["paths"], changed)
 
 
-def branch_fingerprint(ctx: Ctx, info: branches.BranchInfo) -> tuple[str | None, str | None]:
+def branch_fingerprint(ctx: Ctx, info: branches.BranchInfo, tree: str) -> tuple[str | None, str | None]:
     """``(fingerprint, None)`` of what the branch contributes, or ``(None, reason)`` when it cannot be known (ADR-0037)."""
     try:
-        return reviewscope.fingerprint(ctx.git, ctx.git.remote_ref(branches.target_of(info, ctx.cfg))), None
+        return reviewscope.fingerprint(ctx.git, ctx.git.remote_ref(branches.target_of(info, ctx.cfg)), tree), None
     except (MthError, OSError, ValueError) as exc:
         return None, getattr(exc, "message", str(exc))
 
 
-def _review(ctx: Ctx, info: branches.BranchInfo, branch: str) -> dict[str, dict]:
-    if info.is_child or info.kind not in ctx.cfg["review"]["required_for"]:
+def _review(ctx: Ctx, info: branches.BranchInfo, branch: str, tree: str) -> dict[str, dict]:
+    """The approved reviews of ``tree``; records are keyed by the tree they saw (SPEC-0038)."""
+    if not _review_required(ctx, info):
         return {}
     if not ctx.cfg["review"]["agents"]:
         review.check(ctx.git.git_dir(), branch, "", [])  # raises: review is mandatory
-    agents = required_reviewers(ctx, info)
+    agents = required_reviewers(ctx, info, tree)
     if not agents:
         say("· Ningún revisor aplica a los ficheros cambiados")
         return {}
-    sha = ctx.git.sha("HEAD")
-    fingerprint, why = branch_fingerprint(ctx, info)
+    fingerprint, why = branch_fingerprint(ctx, info, tree)
     if why:
-        ctx.tracer.event("review.fingerprint_unavailable", branch=branch, sha=sha, reason=why)
-    found = review.check(ctx.git.git_dir(), branch, sha, agents, fingerprint, why)
+        ctx.tracer.event("review.fingerprint_unavailable", branch=branch, sha=tree, reason=why)
+    found = review.check(ctx.git.git_dir(), branch, tree, agents, fingerprint, why)
     for agent, entry in found.items():
         if entry.get("reused_from"):
             say(f"· Revisión de {agent} reutilizada de {entry['reused_from'][:8]}: la rama aporta lo mismo")
-            ctx.tracer.event("review.reused", branch=branch, sha=sha, agent=agent, source=entry["reused_from"])
+            ctx.tracer.event("review.reused", branch=branch, sha=tree, agent=agent, source=entry["reused_from"])
     return found
+
+
+# -- ready --------------------------------------------------------------------
+def verify(ctx: Ctx) -> None:
+    """``mth ready``: run every check on the working tree, uncommitted included, and record its tree (SPEC-0038).
+
+    Runs ``commands.precommit`` and the tests, and writes the record that ``commit`` and ``integrate`` require.
+
+    Raises:
+        MthError: Not a work branch, a review or a check is missing or fails, or a check changes the tree.
+    """
+    g, cfg = ctx.git, ctx.cfg
+    branch = g.current_branch()
+    info = branches.parse(branch, cfg)
+    if info is None:
+        raise MthError(f"'{branch}' no es una rama de trabajo.")
+    try:
+        _verify(ctx, info, branch)
+    except MthError as error:
+        ctx.tracer.event("ready.failed", branch=branch, reason=error.message.splitlines()[0])
+        raise
+
+
+def _verify(ctx: Ctx, info: branches.BranchInfo, branch: str) -> None:
+    g, cfg = ctx.git, ctx.cfg
+    target = g.remote_ref(branches.target_of(info, cfg))
+    verified = ready.tree(g)
+    _review(ctx, info, branch, verified)
+    pre = cfg["commands"]["precommit"]
+    if pre:
+        say(f"· Comprobación previa: {pre}")
+        if run_shell(pre, ctx.root) != 0:
+            raise MthError("La comprobación previa falla.")
+    _gate_trace(ctx)
+    snapshot = g.dangling_commit(verified)
+    _gate_secrets(ctx, f"{target}..{snapshot}")
+    _gate_tests(ctx)
+    if ready.tree(g) != verified:
+        raise MthError("Una comprobación ha cambiado el árbol de trabajo.", hint="Revisa los cambios y repite `mth ready`.")
+    ready.record(g, branch, verified)
+    ctx.tracer.event("ready", branch=branch, tree=verified)
+    say(f"✓ {branch} verificada ({verified[:8]}): ya se puede commitear")
 
 
 def _require_synced(ctx: Ctx, target: str) -> None:
@@ -487,6 +542,8 @@ def commit(ctx: Ctx, ctype: str, scope: str | None, summary: str, body: str,
     if not g.has_staged():
         raise MthError("No hay cambios en el área de preparación.",
                        hint="Añade con `git add <rutas>` solo los cambios de este tema.")
+    if info is not None:
+        ready.require_traced(g, ctx.tracer, branch, ready.tree(g))  # SPEC-0038/AC-03
     message = commits.build(ctype, scope, summary, body, refs, breaking)
     errors = commits.validate(message, cfg, ctx.registry())
     if errors:
@@ -570,9 +627,11 @@ def integrate(ctx: Ctx, title: str, summary: str) -> None:
     frag = _fragment(ctx, info)
     _gate_trace(ctx)
     _gate_secrets(ctx, f"{g.remote_ref(target)}..HEAD")
-    reviews = _review(ctx, info, branch)
+    committed = g.sha("HEAD^{tree}")
+    reviews = _review(ctx, info, branch, committed)
     tests = _gate_tests(ctx)
     require_objectives(ctx, info, branch)
+    ready.require_traced(g, ctx.tracer, branch, committed)  # SPEC-0038/AC-04: integrate exactly what was verified
 
     g.push(branch)
     refs = list(dict.fromkeys((frag.refs if frag else []) + [r for _, m in found for r in commits.refs_of(m)]))
@@ -862,9 +921,11 @@ def hotfix_finish(ctx: Ctx) -> None:
             raise MthError("Un hotfix solo publica versiones patch (bump: patch).")
         _check_version_files(ctx)
         _gate_trace(ctx)
-        _review(ctx, info, branch)
+        committed = g.sha("HEAD^{tree}")
+        _review(ctx, info, branch, committed)
         _gate_tests(ctx)
         require_objectives(ctx, info, branch)
+        ready.require_traced(g, ctx.tracer, branch, committed)
         version = changelog.next_version(g.latest_version(cfg.tag_prefix), "patch")
         _apply_release(ctx, version, [frag])
         g.push(branch)
@@ -873,6 +934,9 @@ def hotfix_finish(ctx: Ctx) -> None:
         if not m:
             raise MthError(f"Falta el fragmento {frag_path.name}.", hint="Créalo con `mth changes new`.")
         version = m.group(1)
+        allowed = {str(p.relative_to(ctx.root)) for p in (ctx.path("changelog"), frag_path)}
+        allowed |= {v.path for v in _version_files(ctx)}
+        ready.require_release_commit(g, ctx.tracer, branch, version, allowed)  # SPEC-0038/FM-07
         say(f"· Reanudando la publicación de v{version}")
     found = ctx.own_commits(f"{g.remote_ref(cfg.main)}..HEAD")
     _publish(ctx, hub, branch, version, found)

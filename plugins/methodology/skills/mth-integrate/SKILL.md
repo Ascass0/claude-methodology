@@ -11,7 +11,7 @@ Principios: `mth principles git cerrar` antes de empezar.
 
 ## Pasos
 
-1. Árbol limpio, commits hechos (skill `mth-commit`).
+1. Árbol limpio, commits hechos (skill `mth-commit`) y `HEAD` con exactamente lo que verificó `mth ready`; tras `mth sync` se repite `mth ready`.
 2. `mth sync`. Si hay conflictos: resuélvelos, `git add`, `git commit --no-edit` y repite `mth sync`.
 3. Rama de primer nivel: fragmento completo, spec en `implementada` (feat), revisión registrada (skill `mth-review`).
 4. Integra:
@@ -30,9 +30,10 @@ mth integrate --title "feat(runner): ephemeral container per task" \
 2. Valida los mensajes de todos los commits de la rama.
 3. Valida el fragmento de changelog (primer nivel).
 4. `mth trace`.
-5. Revisiones sin bloqueantes del HEAD actual, o reutilizadas de otro commit que aportaba lo mismo (primer nivel).
-6. Tests (`commands.test`).
-7. Push, PR (o reutiliza el abierto), espera a la CI, merge commit con los commits y las referencias en el cuerpo, borra la rama y sincroniza el destino.
+5. Revisiones sin bloqueantes de ese contenido, o reutilizadas de otro que aportaba lo mismo.
+6. Objetivos del plan y huella de `mth ready` igual al árbol de `HEAD`.
+7. Tests (`commands.test`).
+8. Push, PR (o reutiliza el abierto), espera a la CI, merge commit con los commits y las referencias en el cuerpo, borra la rama y sincroniza el destino.
 
 Es idempotente: si falla a mitad (CI en rojo, red), corrige y vuelve a ejecutarlo.
 
