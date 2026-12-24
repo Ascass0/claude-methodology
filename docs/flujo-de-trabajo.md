@@ -1,7 +1,5 @@
 # Flujo de ramas, planes y commits
 
-Estado: aprobado, pendiente de implementar. Hasta que una versión del plugin lo incluya, `mth` se comporta como describe el [README](../README.md).
-
 ## Ramas
 
 ```
@@ -57,3 +55,17 @@ Los planes viven en `.work/`, local: nunca se commitean ni se suben. Lo decidido
 - Verificar antes de commitear: [SPEC-0038](../specs/features/SPEC-0038-verificar-antes-de-commitear.md)
 - Integración y protección: [SPEC-0039](../specs/features/SPEC-0039-integracion-local-y-unica-rama-protegida.md)
 - Objetivos y ejecución continua: [SPEC-0040](../specs/features/SPEC-0040-objetivos-medibles-y-ejecucion-continua-del-plan.md)
+
+## Comandos
+
+| Paso | Comando |
+|---|---|
+| Plan general de una feature, y visto bueno | `mth plan new <slug>` · `mth plan agree PLAN-NNNN` |
+| Plan de una `fix/` o `hotfix/` | `mth plan new <slug> --single` (el de `hotfix/` se acuerda con `agree`) |
+| Rama padre o suelta | `mth branch <tipo> <slug> --plan PLAN-NNNN` |
+| Plan y rama de una hija, desde la padre | `mth plan child PLAN-NNNN <tipo>-<slug>` · `mth branch <tipo> <slug> --child` |
+| Comprobar los objetivos del plan | `mth plan goals` |
+| Verificar, commitear e integrar | `mth ready` · `mth commit` · `mth integrate` |
+| Detener un plan en curso y retomarlo | `mth plan pause PLAN-NNNN --reason <motivo>` · `mth plan resume PLAN-NNNN` |
+
+Con un plan en curso sin pausa, el hook `Stop` no deja cerrar el turno ([SPEC-0040](../specs/features/SPEC-0040-objetivos-medibles-y-ejecucion-continua-del-plan.md)).

@@ -33,7 +33,7 @@ Con el plan acordado no preguntes si continuar: sigue hija tras hija hasta cumpl
 
 Antes de planificar una feature o un cambio estructural, si el repo tiene instalado el agente `explorador-specs` (catálogo del plugin, `mth agents list`), pídele qué specs, criterios, modos de fallo y ADR aplican a la tarea y qué falta por decidir: devuelve IDs y rutas, no el contenido.
 
-Si la spec no existe, escríbela en la propia rama como primer commit: contexto, objetivo, fuera de alcance, comportamiento, **modos de fallo** y **criterios de aceptación verificables**. Pásala a `aprobada` cuando sea coherente con los principios y los ADR vigentes. Toda decisión estructural va en un ADR aceptado antes de implementarla. `mth integrate` rechaza una feature cuyo fragmento no referencie su spec.
+Si la spec no existe, escríbela en la rama (en una `feat`, en su hija de documentación): contexto, objetivo, fuera de alcance, comportamiento, **modos de fallo** y **criterios de aceptación verificables**. Pásala a `aprobada` cuando sea coherente con los principios y los ADR vigentes; se commitea con el resto, tras la revisión y `mth ready`. Toda decisión estructural va en un ADR aceptado antes de implementarla. `mth integrate` rechaza una feature cuyo fragmento no referencie su spec.
 
 ## 5. Implementa (orquestas, los agentes `dev-*` implementan)
 
@@ -108,4 +108,4 @@ Cuando `development` reúne features completas y estables entre sí, publica. Lo
 
 ## Cuándo parar (PRINCIPLES §11)
 
-Solo si dos specs o principios se contradicen sin que la precedencia lo resuelva, si un gate falla tres veces por la misma causa, o si la tarea exige algo irreversible fuera de las specs. En cualquier otro caso: elige la opción más conservadora, documéntala y continúa.
+Solo si dos specs o principios se contradicen sin que la precedencia lo resuelva, si un gate falla tres veces por la misma causa, si la tarea exige algo irreversible fuera de las specs, si hay que cambiar el objetivo o las decisiones del plan acordado, o si la persona lo pide. Con un plan en curso, páusalo con `mth plan pause`. En cualquier otro caso: elige la opción más conservadora, documéntala y continúa.

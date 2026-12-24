@@ -96,7 +96,7 @@ Se traza el flujo normal y el de errores.
 - **Errores trazables:** todo error registrado incluye categoría, causa encadenada e ID de correlación. [criterio]
 - **Secretos nunca** en logs, trazas, mensajes de error, artefactos ni commits: se redactan. [criterio]
 - Si el proyecto lo admite, DEBERÍA usarse OpenTelemetry en lugar de un formato propio. [criterio]
-- **Trazabilidad del trabajo:** spec → ADR → código → test → commit → merge → versión; cada eslabón referencia al anterior por ID. [script: `mth trace`, trailer `Refs:`, cuerpo del PR, changelog]
+- **Trazabilidad del trabajo:** spec → ADR → código → test → commit → merge → versión; cada eslabón referencia al anterior por ID. [script: `mth trace`, trailer `Refs:`, mensaje del merge, changelog]
 
 ## 5. Código
 <!-- fases: implementar -->
