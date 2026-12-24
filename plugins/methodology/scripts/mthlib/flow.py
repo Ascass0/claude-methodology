@@ -977,12 +977,12 @@ def new_doc(ctx: Ctx, kind: str, title: str, category: str | None) -> Path:
 
 
 def _link_spec_to_fragment(ctx: Ctx, ident: str) -> None:
-    """Add a new spec to the current branch fragment when its refs are empty."""
+    """Add a new spec to the fragment of the top-level branch when its refs are empty (also from a child)."""
     try:
         info = branches.parse(ctx.git.current_branch(), ctx.cfg)
     except MthError:
         return
-    if info is None or info.is_child:
+    if info is None:
         return
     frag = ctx.path("changes") / branches.fragment_name(info)
     if not frag.is_file():
